@@ -1,0 +1,2867 @@
+olevba 0.60.2 on Python 3.12.13 - http://decalage.info/python/oletools
+===============================================================================
+FILE: Portfolio_Optimizer v2.xlsm
+Type: OpenXML
+WARNING  For now, VBA stomping cannot be detected for files in memory
+-------------------------------------------------------------------------------
+VBA MACRO ThisWorkbook.cls
+in file: xl/vbaProject.bin - OLE stream: 'VBA/ThisWorkbook'
+- - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+(empty macro)
+-------------------------------------------------------------------------------
+VBA MACRO Sheet1.cls
+in file: xl/vbaProject.bin - OLE stream: 'VBA/Sheet1'
+- - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+(empty macro)
+-------------------------------------------------------------------------------
+VBA MACRO Sheet2.cls
+in file: xl/vbaProject.bin - OLE stream: 'VBA/Sheet2'
+- - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+(empty macro)
+-------------------------------------------------------------------------------
+VBA MACRO ConfigurationOptimizer.cls
+in file: xl/vbaProject.bin - OLE stream: 'VBA/ConfigurationOptimizer'
+- - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+Option Explicit
+Option Base 1
+
+Public fund As String
+Public startDate As Date
+Public endDate As Date
+Public rf As Double
+Public confidence As Double
+Public targetRiskRatio As Double
+Public maxHHI As Double
+
+Public benchPositions As Dictionary
+Public strategies As Dictionary
+
+Public dashSheet As String
+Public dataSheet As String
+Public cleanedDataSheet As String
+Public engineSheet As String
+Public convictionsSheet As String
+Public chartSheet As String
+Public historicalSheet As String
+
+Public Sub Init(fund_ As String, startDate_ As Date, endDate_ As Date, _
+                rf_ As Double, confidence_ As Double, targetRiskRatio_ As Double, maxHHI_ As Double)
+
+    fund = fund_
+    startDate = startDate_
+    endDate = endDate_
+    rf = rf_
+    confidence = confidence_
+    targetRiskRatio = targetRiskRatio_
+    maxHHI = maxHHI_
+
+    dashSheet = "Dashboard"
+    dataSheet = "data"
+    cleanedDataSheet = "data clean"
+    engineSheet = "engine"
+    chartSheet = "charts data"
+    convictionsSheet = "convictions"
+    historicalSheet = "historical data"
+
+    Set benchPositions = New Dictionary
+    benchPositions.Add "S&P 500 Index", "SPX"
+    benchPositions.Add "Russel 2000 Index", "RTY"
+
+    Set strategies = New Dictionary
+    strategies.Add "ERC UNCSTRD", 1
+    strategies.Add "ER/VOL", 1
+    strategies.Add "SHARPE", 1
+    strategies.Add "CUSTOM", 1
+    strategies.Add "MEAN", 1
+
+End Sub
+
+-------------------------------------------------------------------------------
+VBA MACRO OptimizerData.bas
+in file: xl/vbaProject.bin - OLE stream: 'VBA/OptimizerData'
+- - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+Option Explicit
+Option Base 1
+
+Public theOptimizerReferentialInstance As New OptimizerReferential
+
+Public Static Function GetOptimizerReferential() As OptimizerReferential
+
+    If OptimizerData.theOptimizerReferentialInstance Is Nothing Then Debug.Print "Creation of new instance of PtfReferential"
+    Set GetOptimizerReferential = OptimizerData.theOptimizerReferentialInstance
+
+End Function
+
+Public Sub ResetOptimizerSingleton()
+
+    Set theOptimizerReferentialInstance = Nothing
+
+End Sub
+
+Public Function GetConfiguration() As ConfigurationOptimizer
+
+    Dim ref As OptimizerReferential
+    Set ref = OptimizerData.GetOptimizerReferential()
+
+    Set GetConfiguration = ref.GetConfig
+
+End Function
+
+Public Function GetPositions() As Dictionary
+
+    Dim ref As OptimizerReferential
+    Set ref = OptimizerData.GetOptimizerReferential()
+
+    Set GetPositions = ref.GetPositions
+
+End Function
+
+Public Function GetPortfolios() As Dictionary
+
+    Dim ref As OptimizerReferential
+    Set ref = OptimizerData.GetOptimizerReferential()
+
+    Set GetPortfolios = ref.GetPortfolios
+
+End Function
+
+Public Function GetBenchmark() As portfolioCls
+
+    Dim ref As OptimizerReferential
+    Set ref = OptimizerData.GetOptimizerReferential()
+
+    Set GetBenchmark = ref.GetBenchmark
+
+End Function
+
+
+
+
+
+
+
+
+
+
+
+
+-------------------------------------------------------------------------------
+VBA MACRO OptimizerReferential.cls
+in file: xl/vbaProject.bin - OLE stream: 'VBA/OptimizerReferential'
+- - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+Option Explicit
+
+Private name As String
+Private positions As Dictionary
+Private portfolios As Dictionary
+Private benchmark As portfolioCls
+Private configuration As ConfigurationOptimizer
+
+Private Sub Class_Initialize()
+
+    If Not Me Is OptimizerData.theOptimizerReferentialInstance Then Err.Raise 5
+    name = "Single Instance of the PtfReferential"
+
+End Sub
+
+
+Public Sub SetConfig(fund As String, startDate As Date, endDate As Date, rf As Double, confidence As Double, targetRiskRatio As Double, maxxHHI As Double)
+
+    Set configuration = New ConfigurationOptimizer
+    configuration.Init fund, startDate, endDate, rf, confidence, targetRiskRatio, maxxHHI
+
+End Sub
+
+Public Property Get GetConfig() As ConfigurationOptimizer
+
+    If configuration Is Nothing Then Dashboard.SetConfig
+    Set GetConfig = configuration
+
+End Property
+
+Public Property Get GetPositions() As Dictionary
+
+    If positions Is Nothing Then Dashboard.CreatePositionsPortfoliosAndBenchmark positions, portfolios, benchmark
+
+    Dim tempPositions As Dictionary, p As Variant
+    Set tempPositions = New Dictionary
+
+    For Each p In positions
+        If p <> "" Then tempPositions.Add p, positions(p)
+    Next p
+
+    Set positions = tempPositions
+    Set GetPositions = positions
+
+End Property
+
+
+Public Property Get GetPortfolios() As Dictionary
+
+    If portfolios Is Nothing Then Dashboard.CreatePositionsPortfoliosAndBenchmark portfolios, portfolios, benchmark
+
+    Dim tempPortfolios As Dictionary, p As Variant
+    Set tempPortfolios = New Dictionary
+
+    For Each p In portfolios
+        If p <> "" Then tempPortfolios.Add p, portfolios(p)
+    Next p
+
+    Set portfolios = tempPortfolios
+    Set GetPortfolios = portfolios
+
+End Property
+
+
+Public Property Get GetBenchmark() As portfolioCls
+
+    If benchmark Is Nothing Then Dashboard.CreatePositionsPortfoliosAndBenchmark positions, portfolios, benchmark
+    Set GetBenchmark = benchmark
+
+End Property
+
+
+
+
+
+
+-------------------------------------------------------------------------------
+VBA MACRO positionCls.cls
+in file: xl/vbaProject.bin - OLE stream: 'VBA/positionCls'
+- - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+Option Explicit
+Option Base 1
+
+Public assetName As String
+Public assetData As Variant
+Public metrics As metricsCalculator
+
+' Convictions Attributes
+Public conviction As Double
+Public TP As Double
+Public TPProba As Double
+Public SP As Double
+Public SPProba As Double
+Public expectedReturn As Double
+Public targetDate As Date
+Public minWeight As Double
+Public maxWeight As Double
+
+Public Sub Init(assetName_ As String, assetData_ As Variant)
+    assetName = assetName_
+    assetData = assetData_
+    Set metrics = New metricsCalculator
+End Sub
+
+Public Sub computeReturns()
+
+    Dim priceCol As Variant
+    priceCol = Me.getCol("price")
+
+    Dim i As Long, nDays As Long
+    nDays = UBound(priceCol) - LBound(priceCol) + 1
+
+    assetData = CommunFactory.AddColumnOfOneValue(assetData, 0)
+    assetData(1, UBound(assetData, 2)) = "logReturn"
+
+    For i = 2 To nDays
+        Dim pNow As Double, pPrev As Double
+        pNow = priceCol(i)
+        pPrev = priceCol(i - 1)
+        If pPrev > 0 And pNow > 0 Then assetData(i + 1, UBound(assetData, 2)) = Log(pNow / pPrev)
+    Next i
+End Sub
+
+
+Public Sub ComputeExpectedReturn()
+
+    Dim dates As Variant, prices As Variant
+    dates = getCol("date")
+    prices = getCol("price")
+
+    ' 2. Calculate Expected Return
+    Dim T_years As Double
+    T_years = (targetDate - dates(UBound(dates))) / 365
+
+    Dim termTgt As Double, termStop As Double, termHist As Double
+    termTgt = TP * TPProba
+    termStop = SP * SPProba
+    termHist = prices(UBound(prices)) * (Exp(metrics.AnnLogRet) ^ T_years) * (1 - TPProba - SPProba)
+
+    Dim eFinal As Double
+    eFinal = termTgt + termStop + termHist
+
+    expectedReturn = (eFinal / prices(UBound(prices))) ^ (1 / T_years) - 1
+
+End Sub
+
+Public Sub ComputeMetrics(riskFreeRate As Double, varConfidence As Double)
+
+    metrics.ComputePositionMetrics Me, riskFreeRate, varConfidence
+
+End Sub
+
+Public Function getCol(dataType As String) As Variant
+    Dim data As Variant
+    ReDim data(1 To UBound(assetData, 1) - 1)
+
+    Dim found As Boolean
+    found = False
+
+    Dim i As Integer
+    For i = LBound(assetData, 2) To UBound(assetData, 2)
+        If assetData(LBound(assetData, 1), i) = dataType Then
+            found = True
+            Exit For
+        End If
+    Next i
+
+    If Not found Then MsgBox ("Did not found the column " & dataType & " for the asset " & assetName)
+
+    Dim j As Integer
+    For j = LBound(assetData, 1) + 1 To UBound(assetData, 1)
+        data(j - 1) = assetData(j, i)
+    Next j
+
+    getCol = data
+End Function
+
+
+-------------------------------------------------------------------------------
+VBA MACRO data.bas
+in file: xl/vbaProject.bin - OLE stream: 'VBA/Data'
+- - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+Option Explicit
+Option Base 1
+
+Sub updateAllPriceHistoryFromInfin()
+
+    Application.ScreenUpdating = False
+
+    Dashboard.OptimizerReset
+    Dashboard.cleanSheets
+
+    Dim config As ConfigurationOptimizer
+    Set config = OptimizerData.GetConfiguration
+
+    Dim ws As Worksheet
+    Set ws = ThisWorkbook.Sheets(config.dataSheet)
+
+    ws.Cells.ClearContents
+
+    Dim equityPositions As Dictionary
+    Set equityPositions = GetEquityPositionsFromFund()
+
+    If equityPositions Is Nothing Then Exit Sub
+
+    Dim pos As Position, p As Variant, i As Integer
+
+    i = 1
+    ws.Activate
+
+    Dim benchInput As Variant
+    For Each benchInput In config.benchPositions.keys
+        ws.Cells(1, i) = config.benchPositions(benchInput)
+        ws.Cells(1, i + 1) = benchInput
+        ws.Cells(2, i).Formula2 = "=INFIN.GETSECURITYHISTORY(" & ws.Cells(1, i).Address & ")"
+        i = i + 2
+    Next benchInput
+
+    For Each p In equityPositions
+        Set pos = equityPositions(p)
+        ws.Cells(1, i) = pos.posInstrument.Symbol
+        ws.Cells(1, i + 1) = pos.posInstrument.name
+        ws.Cells(2, i).Formula2 = "=INFIN.GETSECURITYHISTORY(" & ws.Cells(1, i).Address & ")"
+        i = i + 2
+    Next p
+
+    ws.Range(ws.Cells(1, 1), ws.Cells(1, i + 5)).Select
+    ActiveWindow.Zoom = True
+    ws.Cells(1, 1).Select
+
+    Application.ScreenUpdating = True
+
+End Sub
+
+Public Function GetEquityPositionsFromFund() As Dictionary
+
+    Dim ptf As portfolio
+    Set ptf = GetPortfolio
+
+    If ptf Is Nothing Then Exit Function
+
+    Dim equityPositions As Dictionary, positions As Dictionary
+    Set equityPositions = New Dictionary
+    Dim pos As Position, p As Variant
+
+    Set positions = ptf.GetPositions
+
+    For Each p In positions
+        Set pos = positions(p)
+        If LCase(pos.posInstrument.assetClass) = "equity" Then
+            equityPositions.Add pos.name, pos
+        End If
+    Next p
+
+    Set GetEquityPositionsFromFund = equityPositions
+
+End Function
+
+Private Function GetPortfolio() As portfolio
+
+    Dim config As ConfigurationOptimizer
+    Set config = OptimizerData.GetConfiguration
+
+    Dim ws As Worksheet
+    Set ws = ThisWorkbook.Sheets(config.dashSheet)
+
+    Dim ptfs As Dictionary
+    Set ptfs = AddInData.GetPortfolios(config.endDate)
+
+    If ptfs.count = 0 Then Exit Function
+
+    Dim ptf As portfolio, p As Variant
+
+    For Each p In ptfs
+        If ptfs(p).IdentifierVIA = config.fund Then
+            Set ptf = ptfs(p)
+            ptf.dt = config.endDate
+            Exit For
+        End If
+    Next p
+
+    ptf.GetPositions
+
+    Set GetPortfolio = ptf
+
+End Function
+
+
+Sub GetHistoricalDataDatesAndNames(ByRef outPrices As Variant, ByRef outDates() As Date, ByRef outNames() As String)
+
+    Dim config As ConfigurationOptimizer
+    Set config = OptimizerData.GetConfiguration
+
+    Dim wsHist As Worksheet
+    Dim lastRow As Long, lastCol As Long
+
+    Set wsHist = Sheets(config.cleanedDataSheet)
+
+    lastRow = wsHist.Cells(wsHist.Rows.count, 1).End(xlUp).Row
+    lastCol = wsHist.Cells(1, wsHist.Columns.count).End(xlToLeft).Column
+
+    outPrices = wsHist.Range(wsHist.Cells(2, 2), wsHist.Cells(lastRow, lastCol)).Value
+
+    Dim nAssets As Integer, nDays As Integer
+    nAssets = lastCol - 1
+    nDays = lastRow - 1
+
+    ReDim outNames(1 To nAssets)
+    Dim i As Integer
+    For i = 1 To nAssets
+        outNames(i) = wsHist.Cells(1, 1 + i).Value
+    Next i
+    ReDim outDates(1 To nDays)
+    For i = 1 To nDays
+        outDates(i) = wsHist.Cells(1 + i, 1).Value
+    Next i
+
+End Sub
+
+
+-------------------------------------------------------------------------------
+VBA MACRO DataCleaning.bas
+in file: xl/vbaProject.bin - OLE stream: 'VBA/DataCleaning'
+- - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+Option Explicit
+Option Base 1
+
+Sub cleanAndUpdateDash()
+
+    Application.ScreenUpdating = False
+    Dashboard.cleanSheets
+    AlignSecurityData
+    DashboardReport.GenerateDashboard
+    Allocation.ComputeAllocations
+    Application.ScreenUpdating = True
+
+End Sub
+
+
+Private Sub AlignSecurityData()
+
+    Dim config As ConfigurationOptimizer
+    Set config = OptimizerData.GetConfiguration
+
+    Dim assetData As Dictionary
+    Set assetData = ExtractAssetData
+
+    Dim benchPrices As Dictionary
+    Set benchPrices = BuildBenchmarkPrices(assetData)
+
+    Dim betaString As String
+    betaString = BackfillMissingAssetHistory(assetData, benchPrices)
+
+    MsgBox betaString
+
+    WriteFundAlignedDataWithArray benchPrices, assetData
+
+End Sub
+
+
+Private Function ExtractAssetData() As Dictionary
+    Dim dictPrices As Object, secDict As Dictionary
+    Dim i As Long, j As Long, lastRow As Long
+    Dim dateVal As Variant, priceVal As Variant
+    Dim assetName As String
+    Dim srcArray As Variant
+
+    Set dictPrices = New Dictionary
+
+    Dim config As ConfigurationOptimizer
+    Set config = OptimizerData.GetConfiguration
+
+    Dim ws As Worksheet, lastCol As Long
+    Set ws = ThisWorkbook.Sheets(config.dataSheet)
+    lastCol = ws.Cells(1, ws.Columns.count).End(xlToLeft).Column
+
+    For i = 1 To lastCol Step 2
+        lastRow = ws.Cells(ws.Rows.count, i).End(xlUp).Row
+
+        If lastRow >= 2 Then
+            assetName = ws.Cells(1, i + 1).Value
+            Set secDict = New Dictionary
+            srcArray = ws.Range(ws.Cells(2, i), ws.Cells(lastRow, i + 1)).Value
+
+            For j = 1 To UBound(srcArray, 1)
+                dateVal = srcArray(j, 1)
+                priceVal = srcArray(j, 2)
+
+                If IsDate(dateVal) And IsNumeric(priceVal) Then
+                    If Not secDict.Exists(dateVal) Then
+                        secDict.Add dateVal, priceVal
+                    End If
+                End If
+            Next j
+
+            dictPrices.Add assetName, secDict
+        End If
+    Next i
+
+    Set ExtractAssetData = dictPrices
+End Function
+
+Private Function BuildBenchmarkPrices(ByRef assetData As Dictionary) As Dictionary
+    Dim benchPrices As Dictionary
+    Set benchPrices = New Dictionary
+
+    Dim config As ConfigurationOptimizer
+    Set config = OptimizerData.GetConfiguration
+
+    Dim benchPos As Integer
+    benchPos = config.benchPositions.count
+
+    Dim masterDates As Variant
+    masterDates = DetermineMasterDates(assetData)
+
+    Dim bases As Dictionary, isBaseSet As Boolean, p As Variant
+    Set bases = New Dictionary
+    isBaseSet = False
+
+    Dim i As Long, sum_ As Double
+
+    For i = 1 To UBound(masterDates)
+        If Not isBaseSet Then
+            For Each p In config.benchPositions.keys
+                bases.Add p, assetData(p)(masterDates(i))
+            Next p
+            isBaseSet = True
+        End If
+
+        sum_ = 0
+        For Each p In config.benchPositions.keys
+            sum_ = sum_ + (assetData(p)(masterDates(i)) / bases(p)) * 100
+        Next p
+
+        benchPrices.Add masterDates(i), sum_ / benchPos
+    Next i
+
+    Set BuildBenchmarkPrices = benchPrices
+End Function
+
+Private Function DetermineMasterDates(ByRef assetData As Dictionary) As Variant
+
+    Dim config As ConfigurationOptimizer
+    Set config = OptimizerData.GetConfiguration
+
+    Dim benchKey As Variant, dateKey As Variant
+    Dim allDates As Dictionary
+    Set allDates = New Dictionary
+
+    For Each benchKey In config.benchPositions.keys
+        For Each dateKey In assetData(benchKey).keys
+            If CDate(dateKey) >= config.startDate Then
+                If Not allDates.Exists(dateKey) Then
+                    allDates.Add dateKey, 1
+                Else
+                    allDates(dateKey) = allDates(dateKey) + 1
+                End If
+            End If
+        Next dateKey
+    Next benchKey
+
+    Dim benchPos As Integer
+    benchPos = config.benchPositions.count
+
+    Dim masterDates As Dictionary
+    Set masterDates = New Dictionary
+    For Each dateKey In allDates
+        If allDates(dateKey) = benchPos Then masterDates.Add dateKey, 1
+    Next dateKey
+
+    Dim arrD() As Date
+    ReDim arrD(1 To masterDates.count)
+    Dim count As Long
+    count = 0
+    For Each dateKey In masterDates.keys
+        count = count + 1
+        arrD(count) = dateKey
+    Next dateKey
+
+    SortDatesAscending arrD
+    DetermineMasterDates = arrD
+
+End Function
+
+Private Sub SortDatesAscending(ByRef arr() As Date)
+    Dim i As Long, j As Long
+    Dim temp As Date
+    For i = LBound(arr) To UBound(arr) - 1
+        For j = i + 1 To UBound(arr)
+            If arr(i) > arr(j) Then
+                temp = arr(i)
+                arr(i) = arr(j)
+                arr(j) = temp
+            End If
+        Next j
+    Next i
+End Sub
+
+Private Function BackfillMissingAssetHistory(ByRef assetData As Dictionary, ByRef benchPrices As Dictionary) As String
+
+    Dim config As ConfigurationOptimizer
+    Set config = OptimizerData.GetConfiguration
+
+    Dim assetKey As Variant
+    Dim secDict As Dictionary
+    Dim firstAssetDate As Date
+    Dim assetBeta As Double
+    Dim assetBetas As Dictionary
+    Dim dKey As Variant
+
+    Set assetBetas = New Dictionary
+
+    For Each assetKey In assetData.keys
+        If Not config.benchPositions.Exists(assetKey) Then
+            Set secDict = assetData(assetKey)
+
+            firstAssetDate = #12/31/9999#
+            For Each dKey In secDict.keys
+                If CDate(dKey) < firstAssetDate Then
+                    firstAssetDate = CDate(dKey)
+                End If
+            Next dKey
+
+            If firstAssetDate > config.startDate Then
+                assetBeta = otherMetricsComputation.CalculateLogBeta(benchPrices, secDict, firstAssetDate)
+                assetBetas.Add assetKey, Round(assetBeta, 2) & " used until " & firstAssetDate
+                BackfillAssetPrices secDict, benchPrices, config.startDate, firstAssetDate, assetBeta
+            End If
+        End If
+    Next assetKey
+
+    Dim betaString As String
+    betaString = ""
+    If assetBetas.count > 0 Then
+        betaString = "Backfilling Beta used :" & vbCr
+        For Each assetKey In assetBetas
+            betaString = betaString & assetKey & " : " & assetBetas(assetKey) & vbCr
+        Next assetKey
+    End If
+
+    BackfillMissingAssetHistory = betaString
+End Function
+
+Private Sub BackfillAssetPrices(ByRef secDict As Dictionary, dictBenchPrices As Dictionary, startDate As Date, firstAssetDate As Date, assetBeta As Double)
+    Dim i As Long, startIndex As Long
+    Dim d1 As Date, d0 As Date
+    Dim pBench1 As Double, pBench0 As Double
+    Dim pAsset1 As Double, pAsset0 As Double
+    Dim rBench As Double, rProxy As Double
+
+    For i = 1 To dictBenchPrices.count
+        If dictBenchPrices.keys(i) = firstAssetDate Then
+            startIndex = i
+            Exit For
+        End If
+    Next i
+
+    If startIndex <= 1 Then Exit Sub
+
+    For i = startIndex To 2 Step -1
+        d1 = dictBenchPrices.keys(i)
+        d0 = dictBenchPrices.keys(i - 1)
+
+        If d0 < startDate Then Exit For
+
+        If dictBenchPrices.Exists(d1) And dictBenchPrices.Exists(d0) And secDict.Exists(d1) Then
+            pBench1 = dictBenchPrices(d1)
+            pBench0 = dictBenchPrices(d0)
+            pAsset1 = secDict(d1)
+
+            If pBench1 > 0 And pBench0 > 0 Then
+                rBench = pBench1 / pBench0 - 1
+                rProxy = assetBeta * rBench
+                pAsset0 = pAsset1 / (1 + rProxy)
+
+                If Not secDict.Exists(d0) Then
+                    secDict.Add d0, pAsset0
+                End If
+            End If
+        End If
+    Next i
+End Sub
+
+Private Sub WriteFundAlignedDataWithArray(benchPrices As Dictionary, assetData As Dictionary)
+    Dim wsOutput As Worksheet
+    Dim outArray As Variant
+    Dim assetNames As Variant
+    Dim r As Long, c As Long
+    Dim dateKey As Date
+    Dim allExist As Boolean
+
+    Dim validDateCount As Long
+    Dim validDates() As Date
+
+    Dim config As ConfigurationOptimizer
+    Set config = OptimizerData.GetConfiguration
+
+    Dim bench As Variant
+    For Each bench In config.benchPositions
+        assetData.Remove bench
+    Next bench
+    assetData.Add "benchmark", benchPrices
+
+    assetNames = assetData.keys
+
+    ReDim validDates(1 To benchPrices.count)
+    validDateCount = 0
+
+    For r = 1 To benchPrices.count - 1
+        dateKey = benchPrices.keys(r)
+        allExist = True
+
+        For c = 0 To UBound(assetNames)
+            If Not assetData(assetNames(c)).Exists(dateKey) Then
+                allExist = False
+                Exit For
+            End If
+        Next c
+
+        If allExist Then
+            validDateCount = validDateCount + 1
+            validDates(validDateCount) = dateKey
+        End If
+    Next r
+
+    If validDateCount = 0 Then
+        MsgBox "After alignment, no dates exist where ALL assets have a price.", vbExclamation
+        Exit Sub
+    End If
+
+    ReDim outArray(1 To validDateCount + 1, 1 To assetData.count + 1)
+
+    outArray(1, 1) = "Aligned Date"
+    For c = 0 To UBound(assetNames)
+        outArray(1, c + 2) = assetNames(c)
+    Next c
+
+    For r = 1 To validDateCount
+        dateKey = validDates(r)
+        outArray(r + 1, 1) = dateKey
+
+        For c = 0 To UBound(assetNames)
+            outArray(r + 1, c + 2) = assetData(assetNames(c))(dateKey)
+        Next c
+    Next r
+
+    Set wsOutput = ThisWorkbook.Sheets(config.cleanedDataSheet)
+    wsOutput.Cells.ClearContents
+
+    wsOutput.Cells(1, 1).Resize(validDateCount + 1, assetData.count + 1).Value = outArray
+    wsOutput.Columns(1).NumberFormat = "dd/mm/yyyy"
+    ThisWorkbook.Sheets(config.dashSheet).Range("maxHHIinput").Value = CInt(4 / 5 * UBound(assetNames))
+End Sub
+-------------------------------------------------------------------------------
+VBA MACRO portfolioCls.cls
+in file: xl/vbaProject.bin - OLE stream: 'VBA/portfolioCls'
+- - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+Option Explicit
+
+Public name As String
+Public positions As Dictionary ' Dictionary of PositionCls
+Public weights As Dictionary   ' Dictionary of weights matching positions
+Public assetData As Variant
+Public dailyWeights As Variant
+
+Public DSBetaFactor As Double
+Public CVaRFactor As Double
+Public SemiDevFactor As Double
+Public HistoricalMDDFactor As Double
+Public FinalRiskFactor As Double
+Public metrics As metricsCalculator
+
+Private Sub Class_Initialize()
+    Set positions = New Dictionary
+    Set weights = New Dictionary
+    Set metrics = New metricsCalculator
+End Sub
+
+
+Public Sub ApplyRiskOverlay(riskDict As Dictionary)
+
+    DSBetaFactor = riskDict("DSBetaFactor")
+    CVaRFactor = riskDict("CVaRFactor")
+    SemiDevFactor = riskDict("SemiDevFactor")
+    HistoricalMDDFactor = riskDict("HistoricalMDDFactor")
+    FinalRiskFactor = riskDict("FinalRiskFactor")
+
+    Dim key As Variant
+    For Each key In weights.keys
+        weights(key) = weights(key) * FinalRiskFactor
+    Next key
+
+End Sub
+
+Public Sub Simulate()
+
+    If positions.count = 0 Then Exit Sub
+
+    Dim nDays As Long, nAssets As Long
+    Dim currentVal As Double: currentVal = 100
+    nDays = UBound(positions(positions.keys(0)).getCol("price")) - LBound(positions(positions.keys(0)).getCol("price"))
+    nAssets = positions.count
+
+    Dim shares() As Double
+    Dim prices() As Double
+    ReDim dailyWeights(1 To nDays, 1 To nAssets)
+
+    ReDim assetData(1 To nDays + 1, 1 To 4)
+    assetData(1, 1) = "date"
+    assetData(1, 2) = "price"
+    assetData(1, 3) = "drawdownCurve"
+    assetData(1, 4) = "logReturn"
+
+    Dim sumW As Double
+    sumW = PreFetchData(nDays, nAssets, currentVal, shares, prices)
+
+    RunDailySimulation nDays, nAssets, currentVal, sumW, shares, prices
+
+    UpdateChartsData
+
+End Sub
+
+Private Function PreFetchData(ByVal nDays As Long, ByVal nAssets As Long, _
+                              ByVal currentVal As Double, _
+                              ByRef shares() As Double, ByRef prices() As Double) As Double
+
+    ReDim shares(1 To nAssets)
+    ReDim prices(1 To nDays, 1 To nAssets)
+
+    Dim p As Variant, pos As positionCls
+    Dim i As Long, j As Long
+    Dim posDates As Variant, posPrices As Variant
+    Dim sumW As Double: sumW = 0
+
+    j = 1
+    For Each p In positions
+        Set pos = positions(p)
+        posDates = pos.getCol("date")
+        posPrices = pos.getCol("price")
+
+        sumW = sumW + weights(p)
+        shares(j) = (currentVal * weights(p)) / posPrices(1)
+        dailyWeights(1, j) = weights(p)
+
+        For i = 1 To nDays
+            prices(i, j) = posPrices(i)
+            If j = 1 Then assetData(i + 1, 1) = posDates(i)
+        Next i
+
+        j = j + 1
+    Next p
+
+    PreFetchData = sumW
+End Function
+
+Private Sub RunDailySimulation(ByVal nDays As Long, ByVal nAssets As Long, _
+                               ByVal currentVal As Double, ByVal sumW As Double, _
+                               ByRef shares() As Double, ByRef prices() As Double)
+
+    Dim cash As Double: cash = currentVal * (1 - sumW)
+    Dim peak As Double: peak = currentVal
+    Dim dPrev As Date, dCurr As Date
+    Dim assetVal As Double
+    Dim i As Long, j As Long
+    Dim p As Variant
+
+    assetData(2, 2) = currentVal
+    assetData(2, 3) = 0
+    assetData(2, 4) = 0
+
+    For i = 2 To nDays
+
+        dPrev = assetData(i, 1)
+        dCurr = assetData(i + 1, 1)
+
+        assetVal = cash
+        For j = 1 To nAssets
+            assetVal = assetVal + (shares(j) * prices(i, j))
+        Next j
+
+        ' Rebalance monthly
+        If Month(dCurr) <> Month(dPrev) Then
+            cash = assetVal * (1 - sumW)
+            j = 1
+            For Each p In positions
+                shares(j) = (assetVal * weights(p)) / prices(i, j)
+                j = j + 1
+            Next p
+        End If
+
+        assetData(i + 1, 2) = assetVal
+
+        If assetVal > peak Then
+            peak = assetVal
+            assetData(i + 1, 3) = 0
+        Else
+            assetData(i + 1, 3) = (assetVal / peak) - 1
+        End If
+
+        assetData(i + 1, 4) = Log(assetData(i + 1, 2) / assetData(i, 2))
+
+        For j = 1 To nAssets
+            If assetVal > 0 Then
+                dailyWeights(i, j) = (shares(j) * prices(i, j)) / assetVal
+            Else
+                dailyWeights(i, j) = 0
+            End If
+        Next j
+    Next i
+
+End Sub
+
+
+Public Sub ComputeMetrics(riskFreeRate As Double, varConfidence As Double, ByRef benchPort As portfolioCls)
+
+    metrics.ComputePortfolioMetrics Me, riskFreeRate, varConfidence, benchPort
+
+End Sub
+
+Public Function getCol(dataType As String) As Variant
+    Dim data As Variant
+    ReDim data(1 To UBound(assetData, 1) - 1)
+
+    Dim found As Boolean
+    found = False
+
+    Dim i As Integer
+    For i = LBound(assetData, 2) To UBound(assetData, 2)
+        If assetData(LBound(assetData, 1), i) = dataType Then
+            found = True
+            Exit For
+        End If
+    Next i
+
+    If Not found Then MsgBox ("Did not found the column " & dataType & " for the asset " & name)
+
+    Dim j As Integer
+    For j = LBound(assetData, 1) + 1 To UBound(assetData, 1)
+        data(j - 1) = assetData(j, i)
+    Next j
+
+    getCol = data
+End Function
+
+
+Private Sub UpdateChartsData()
+    Dim config As ConfigurationOptimizer
+    Dim ws As Worksheet
+    Dim colIndex As Long
+    Dim numRows As Long, i As Long
+    Dim priceData As Variant, dateData As Variant, outputArr() As Variant
+
+    Set config = OptimizerData.GetConfiguration
+    Set ws = ThisWorkbook.Sheets(config.chartSheet)
+
+    colIndex = 1
+
+    Do While ws.Cells(1, colIndex).Value <> ""
+        If ws.Cells(1, colIndex).Value = name Then
+            Exit Do
+        End If
+        colIndex = colIndex + 1
+    Loop
+
+    priceData = getCol("price")
+    numRows = UBound(priceData) - LBound(priceData) + 1
+
+    If colIndex = 1 Then
+        ws.Cells(1, colIndex).Value = "date"
+        dateData = getCol("date")
+        ReDim outputArr(1 To numRows, 1 To 1)
+        For i = 0 To numRows - 1
+            outputArr(i + 1, 1) = dateData(LBound(dateData) + i)
+        Next i
+        ws.Cells(2, colIndex).Resize(numRows, 1).Value = outputArr
+        colIndex = colIndex + 1
+    End If
+
+    ws.Cells(1, colIndex).Value = name
+    ReDim outputArr(1 To numRows, 1 To 1)
+    For i = 0 To numRows - 1
+        outputArr(i + 1, 1) = priceData(LBound(priceData) + i)
+    Next i
+
+    ws.Range(ws.Cells(2, colIndex), ws.Cells(ws.Rows.count, colIndex)).ClearContents
+    ws.Cells(2, colIndex).Resize(numRows, 1).Value = outputArr
+
+End Sub
+
+
+
+-------------------------------------------------------------------------------
+VBA MACRO Dashboard.bas
+in file: xl/vbaProject.bin - OLE stream: 'VBA/Dashboard'
+- - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+Option Explicit
+Option Base 1
+
+
+Public Sub CreatePositionsPortfoliosAndBenchmark( _
+                        ByRef positions As Dictionary, _
+                        ByRef portfolios As Dictionary, _
+                        ByRef benchmark As portfolioCls)
+
+    Dim config As ConfigurationOptimizer
+    Set config = OptimizerData.GetConfiguration
+
+    Set positions = New Dictionary
+
+    Dim prices() As Variant, dates() As Date, assetNames() As String
+    Call data.GetHistoricalDataDatesAndNames(prices, dates, assetNames)
+
+    If UBound(prices, 2) < 1 Then Exit Sub
+
+    Dim convictions As Object
+    Set convictions = convictionsUtils.getConvictions()
+
+    Dim nTotal As Integer
+    nTotal = UBound(assetNames)
+    Dim cacheIdx As Integer
+
+    For cacheIdx = 1 To nTotal
+
+        Dim positionData() As Variant
+        ReDim positionData(1 To UBound(dates) + 1, 1 To 2)
+        positionData(1, 1) = "date"
+        positionData(1, 2) = "price"
+
+        Dim iDay As Long
+        For iDay = 1 To UBound(prices, 1)
+            positionData(iDay + 1, 1) = dates(iDay)
+            positionData(iDay + 1, 2) = CDbl(prices(iDay, cacheIdx))
+        Next iDay
+
+        Dim cachePos As positionCls
+        Set cachePos = New positionCls
+        cachePos.Init assetNames(cacheIdx), positionData
+        cachePos.computeReturns
+
+        If convictions.Exists(cachePos.assetName) Then
+            Dim cDict As Object
+            Set cDict = convictions(cachePos.assetName)
+            On Error Resume Next
+            cachePos.conviction = cDict("conviction")
+            cachePos.TP = cDict("TP")
+            cachePos.TPProba = cDict("TP proba")
+            cachePos.SP = cDict("SP")
+            cachePos.SPProba = cDict("SP proba")
+            On Error GoTo 0
+        End If
+
+        positions.Add cachePos.assetName, cachePos
+
+    Next cacheIdx
+
+    ' benchmark
+    Set benchmark = New portfolioCls
+
+    benchmark.name = "BENCHMARK"
+    benchmark.positions.Add "benchmark", positions("benchmark")
+    benchmark.weights.Add "benchmark", 1
+    benchmark.Simulate
+    benchmark.ComputeMetrics config.rf, config.confidence, benchmark
+
+    positions.Remove "benchmark"
+
+    Dim pKey As Variant
+    For Each pKey In positions.keys
+        positions(pKey).targetDate = Date + 365
+        positions(pKey).minWeight = 1 / (4 * positions.count)
+        positions(pKey).maxWeight = 2 / positions.count
+        positions(pKey).ComputeMetrics config.rf, config.confidence
+    Next pKey
+
+    ' portfolios
+    Dim ptf As portfolioCls
+    Set portfolios = New Dictionary
+
+    Dim strat As Variant
+    For Each strat In config.strategies
+        Set ptf = New portfolioCls
+        ptf.name = strat
+        Set ptf.positions = positions
+        portfolios.Add ptf.name, ptf
+    Next strat
+
+    Dim equityPositions As Object
+    Set equityPositions = data.GetEquityPositionsFromFund()
+
+    Dim currentWeights As Dictionary
+    Set currentWeights = New Dictionary
+
+    For Each pKey In equityPositions
+        currentWeights.Add equityPositions(pKey).name, equityPositions(pKey).weight
+    Next pKey
+
+    Set ptf = New portfolioCls
+    ptf.name = "CURRENT"
+    Set ptf.positions = positions
+    Set ptf.weights = currentWeights
+    portfolios.Add ptf.name, ptf
+
+End Sub
+
+
+Public Sub SetConfig()
+
+    ThisWorkbook.Sheets("Dashboard").Calculate
+
+    Dim fund As String, startDate As Date, endDate As Date
+
+    fund = ThisWorkbook.Sheets("Dashboard").Range("portfolio").Value
+    startDate = CDate(ThisWorkbook.Sheets("Dashboard").Range("startDate").Value)
+    endDate = CDate(ThisWorkbook.Sheets("Dashboard").Range("endDate").Value)
+
+    Dim rf As Double, confidence As Double, targetRiskRatio As Double, maxHHI As Double
+
+    rf = CDbl(ThisWorkbook.Sheets("Dashboard").Range("rf").Value)
+    confidence = CDbl(ThisWorkbook.Sheets("Dashboard").Range("confidence").Value)
+    targetRiskRatio = CDbl(ThisWorkbook.Sheets("Dashboard").Range("targetRiskRatio").Value)
+    maxHHI = CDbl(ThisWorkbook.Sheets("Dashboard").Range("maxHHIinput").Value)
+
+    Dim ref As OptimizerReferential, config As ConfigurationOptimizer
+    Set ref = OptimizerData.GetOptimizerReferential
+    ref.SetConfig fund, startDate, endDate, rf, confidence, targetRiskRatio, maxHHI
+
+End Sub
+
+Sub resetSingletons()
+    ReferentialReset
+    OptimizerReset
+End Sub
+
+
+Private Sub ReferentialReset()
+    AddInData.ResetSingleton
+    Debug.Print "AddIn Data reset done"
+End Sub
+
+Public Sub OptimizerReset()
+    OptimizerData.ResetOptimizerSingleton
+    Debug.Print "Ptf data reset done"
+End Sub
+
+Sub cleanSheets()
+
+    Dim config As ConfigurationOptimizer
+    Set config = OptimizerData.GetConfiguration
+
+    ThisWorkbook.Sheets(config.dashSheet).Activate
+    ThisWorkbook.Sheets(config.dashSheet).Rows(ThisWorkbook.Sheets(config.dashSheet).Range("maxHHIinput").Row + 2 & ":" & Rows.count).Clear
+    ThisWorkbook.Sheets(config.dashSheet).Range(Columns(ThisWorkbook.Sheets(config.dashSheet).Range("maxHHIinput").Column + 1), Columns(Columns.count)).Clear
+
+    ThisWorkbook.Sheets(config.chartSheet).Cells.ClearContents
+    ThisWorkbook.Sheets(config.cleanedDataSheet).Cells.ClearContents
+    ThisWorkbook.Sheets(config.engineSheet).Cells.ClearContents
+
+End Sub
+
+
+Public Sub GetDashboardInputs()
+
+    SetConfig
+
+    Dim config As ConfigurationOptimizer
+    Set config = OptimizerData.GetConfiguration
+
+    Dim positions As Dictionary
+    Set positions = OptimizerData.GetPositions
+
+    Dim ws As Worksheet
+    Set ws = ThisWorkbook.Sheets(config.dashSheet)
+
+    Dim lastRow As Long, firstCol As Integer
+    lastRow = ws.Range("startPositionsReport").End(xlDown).End(xlDown).Row
+    firstCol = ws.Range("startPositionsReport").Column
+
+    Dim start_ As Integer
+    start_ = 5
+
+    Dim r As Long
+    For r = ws.Range("startPositionsReport").Row To lastRow
+        Dim aName As String
+        aName = ws.Cells(r, firstCol).Value
+
+        If positions.Exists(aName) Then
+            Dim pos As positionCls
+            Set pos = positions(aName)
+
+            ' Only update if the user typed something
+            If IsNumeric(ws.Cells(r, start_).Value) And Not IsEmpty(ws.Cells(r, start_).Value) Then pos.conviction = CDbl(ws.Cells(r, start_).Value)
+            If IsNumeric(ws.Cells(r, start_ + 1).Value) And Not IsEmpty(ws.Cells(r, start_ + 1).Value) Then pos.TP = CDbl(ws.Cells(r, start_ + 1).Value)
+            If IsNumeric(ws.Cells(r, start_ + 2).Value) And Not IsEmpty(ws.Cells(r, start_ + 2).Value) Then pos.TPProba = CDbl(ws.Cells(r, start_ + 2).Value)
+            If IsNumeric(ws.Cells(r, start_ + 3).Value) And Not IsEmpty(ws.Cells(r, start_ + 3).Value) Then pos.SP = CDbl(ws.Cells(r, start_ + 3).Value)
+            If IsNumeric(ws.Cells(r, start_ + 4).Value) And Not IsEmpty(ws.Cells(r, start_ + 4).Value) Then pos.SPProba = CDbl(ws.Cells(r, start_ + 4).Value)
+            If IsNumeric(ws.Cells(r, start_ + 5).Value) And Not IsEmpty(ws.Cells(r, start_ + 5).Value) Then pos.minWeight = CDbl(ws.Cells(r, start_ + 5).Value)
+            If IsNumeric(ws.Cells(r, start_ + 6).Value) And Not IsEmpty(ws.Cells(r, start_ + 6).Value) Then pos.maxWeight = CDbl(ws.Cells(r, start_ + 6).Value)
+
+            pos.ComputeExpectedReturn
+
+        End If
+    Next r
+End Sub
+
+-------------------------------------------------------------------------------
+VBA MACRO metricsCalculator.cls
+in file: xl/vbaProject.bin - OLE stream: 'VBA/metricsCalculator'
+- - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+Option Explicit
+Option Base 1
+
+Public AnnLogRet As Double
+Public Vol As Double
+Public Sharpe As Double
+Public MDD As Double
+Public MDDLen As Integer
+Public VaR As Double
+Public C_VaR As Double
+Public SemiDev As Double
+Public DownsideBeta As Double
+
+Public Sub ComputeStandaloneMetrics(ByRef topUser As Object, varConfidence As Double)
+
+    ComputeAnnLogReturn topUser
+    ComputeMDDandLen topUser
+    ComputeHistoricalCVaR topUser, varConfidence
+    ComputeSemiDeviation topUser
+
+End Sub
+
+Public Sub ComputePositionMetrics(ByRef topUser As positionCls, rf As Double, varConfidence As Double)
+
+    ComputeStandaloneMetrics topUser, varConfidence
+    ComputePositionStd topUser
+    ComputeSharpe topUser, rf
+    ComputeAnalyticalVar topUser, varConfidence
+
+End Sub
+
+Public Sub ComputePortfolioMetrics(ByRef topUser As Object, rf As Double, varConfidence As Double, ByRef benchPort As portfolioCls)
+
+    ComputeStandaloneMetrics topUser, varConfidence
+    ComputePositionStd topUser 'shift from portfolioStd to positionStd to get exponential measure
+    ComputeSharpe topUser, rf
+    ComputeAnalyticalVar topUser, varConfidence
+    ComputeDownsideBeta topUser, benchPort
+
+End Sub
+
+
+Private Sub ComputeAnnLogReturn(ByRef topUser As Object)
+
+    Dim priceCol As Variant, dateCol As Variant
+    priceCol = topUser.getCol("price")
+    dateCol = topUser.getCol("date")
+
+    Dim totalRet As Double
+    totalRet = Log(priceCol(UBound(priceCol)) / priceCol(LBound(priceCol)))
+    AnnLogRet = totalRet * (365 / (dateCol(UBound(dateCol)) - dateCol(LBound(dateCol))))
+
+End Sub
+
+Private Function ComputeMDDandLen(ByRef topUser As Object)
+
+    Dim peak As Double, peakDay As Long, dd As Double
+    Dim currLen_ As Integer
+
+    peak = -99999
+    MDD = 0
+    currLen_ = 0
+
+    Dim priceCol As Variant, i As Integer
+    priceCol = topUser.getCol("price")
+
+    For i = LBound(priceCol) To UBound(priceCol)
+        If priceCol(i) > peak Then
+            peak = priceCol(i)
+            peakDay = i
+            currLen_ = 0
+        Else
+            dd = (priceCol(i) / peak) - 1
+            currLen_ = i - peakDay
+            If dd < MDD Then MDD = dd
+            If currLen_ > MDDLen Then MDDLen = currLen_
+        End If
+    Next i
+
+End Function
+
+Private Sub ComputeHistoricalCVaR(ByRef topUser As Object, confidence As Double)
+
+    Dim numRets As Long, returnCol As Variant
+    returnCol = topUser.getCol("logReturn")
+    numRets = UBound(returnCol) - LBound(returnCol) + 1
+
+    Dim sortedRets() As Double
+    ReDim sortedRets(1 To numRets)
+    Dim i As Long
+    For i = 1 To numRets
+        sortedRets(i) = returnCol(i)
+    Next i
+
+    Call QuickSortAscending(sortedRets, LBound(sortedRets), UBound(sortedRets))
+
+    Dim varIndex As Long
+    varIndex = Int(numRets * (1 - confidence))
+    If varIndex < 1 Then varIndex = 1
+
+    Dim sum As Double
+    sum = 0
+    For i = 1 To varIndex
+        sum = sum + sortedRets(i)
+    Next i
+
+    C_VaR = sum / varIndex
+
+End Sub
+
+Private Sub QuickSortAscending(arr() As Double, first As Long, last As Long)
+    Dim pivot As Double, temp As Double
+    Dim i As Long, j As Long
+
+    i = first
+    j = last
+    pivot = arr((first + last) \ 2)
+
+    Do While i <= j
+        Do While arr(i) < pivot And i < last
+            i = i + 1
+        Loop
+        Do While pivot < arr(j) And j > first
+            j = j - 1
+        Loop
+        If i <= j Then
+            temp = arr(i)
+            arr(i) = arr(j)
+            arr(j) = temp
+            i = i + 1
+            j = j - 1
+        End If
+    Loop
+    If first < j Then QuickSortAscending arr, first, j
+    If i < last Then QuickSortAscending arr, i, last
+End Sub
+
+Private Sub ComputeSemiDeviation(ByRef topUser As Object, Optional target As Double = 0, Optional halfLife As Double = 256)
+
+    Dim i As Long
+    Dim semiVar As Double
+    Dim downsideSq As Double
+    Dim returnCol As Variant
+    Dim lambda As Double
+
+    lambda = 0.5 ^ (1 / halfLife)
+    returnCol = topUser.getCol("logReturn")
+    semiVar = 0
+
+    For i = LBound(returnCol) To UBound(returnCol)
+
+        If returnCol(i) < target Then
+            downsideSq = (returnCol(i) - target) ^ 2
+        Else
+            downsideSq = 0
+        End If
+
+        If i = LBound(returnCol) Then
+            semiVar = downsideSq
+        Else
+            semiVar = (lambda * semiVar) + ((1 - lambda) * downsideSq)
+        End If
+
+    Next i
+
+    SemiDev = Sqr(semiVar) * 16
+
+End Sub
+
+Private Sub ComputeDownsideBeta(topUser As Object, benchmark As Object, Optional halfLife As Double = 256)
+
+    Dim returnCol As Variant, benchRets As Variant
+    returnCol = topUser.getCol("logReturn")
+    benchRets = benchmark.getCol("logReturn")
+
+    Dim lb As Long, ub As Long
+    lb = LBound(returnCol)
+    ub = UBound(returnCol)
+
+    Dim numRets As Long
+    numRets = ub - lb + 1
+
+    Dim weights() As Double
+    ReDim weights(lb To ub)
+
+    Dim sumW As Double, sumW2 As Double
+    Dim countDownside As Long
+
+    CalculateEmaWeights benchRets, halfLife, numRets, lb, ub, weights, sumW, sumW2, countDownside
+
+    If countDownside < 2 Or sumW = 0 Then
+        DownsideBeta = 0.95
+        Exit Sub
+    End If
+
+    Dim meanBr As Double, meanPr As Double
+    meanBr = CalculateWeightedMean(benchRets, weights, lb, ub, sumW)
+    meanPr = CalculateWeightedMean(returnCol, weights, lb, ub, sumW)
+
+    DownsideBeta = CalculateBeta(benchRets, returnCol, weights, meanBr, meanPr, sumW, sumW2, lb, ub)
+
+End Sub
+
+Private Sub ComputePositionStd(ByRef pos As Object)
+
+    ' Volatility
+    Dim returnCol As Variant, dateCol As Variant
+    dateCol = pos.getCol("date")
+    returnCol = pos.getCol("logReturn")
+
+    Dim i As Long, meanDailyRet As Double
+    meanDailyRet = AnnLogRet / 256
+
+    Dim lambda1M As Double, varEWMA1M As Double, ewmaVols() As Double
+    ReDim ewmaVols(1 To UBound(returnCol))
+
+    lambda1M = 0.5 ^ (1 / 21)
+
+    For i = LBound(returnCol) To UBound(returnCol)
+        Dim sqDev As Double
+        sqDev = (returnCol(i) - meanDailyRet) ^ 2
+
+        If i = LBound(returnCol) Then
+            varEWMA1M = sqDev
+        Else
+            varEWMA1M = lambda1M * varEWMA1M + (1 - lambda1M) * sqDev
+        End If
+
+        ewmaVols(i) = Sqr(varEWMA1M) * Sqr(256)
+    Next i
+
+    Dim currentVol1M As Double
+    Dim perc90Vol1M As Double
+    currentVol1M = ewmaVols(UBound(ewmaVols))
+    perc90Vol1M = Application.WorksheetFunction.Percentile_Inc(ewmaVols, 0.9)
+
+    Vol = (currentVol1M + perc90Vol1M) / 2
+
+End Sub
+
+Private Sub ComputePortfolioStd(ByRef port As portfolioCls)
+
+    ' Volatility
+    Dim returnCol As Variant, dateCol As Variant
+    dateCol = port.getCol("date")
+    returnCol = port.getCol("logReturn")
+
+    Dim i As Long, sumSq As Double, meanDailyRet As Double
+    sumSq = 0
+    meanDailyRet = AnnLogRet / 256
+
+    For i = LBound(returnCol) To UBound(returnCol)
+        sumSq = sumSq + (returnCol(i) - meanDailyRet) ^ 2
+    Next i
+
+    Vol = Sqr(sumSq / (dateCol(UBound(dateCol)) - dateCol(LBound(dateCol)))) * Sqr(256)
+
+End Sub
+
+Private Sub ComputeSharpe(ByRef topUser As Object, ByVal rf As Double)
+
+    Sharpe = (AnnLogRet - rf) / Vol
+
+End Sub
+
+Private Sub ComputeAnalyticalVar(ByRef topUser As Object, ByVal varConfidence As Double)
+
+    Dim Z As Double
+    Z = Application.WorksheetFunction.NormSInv(varConfidence)
+    VaR = AnnLogRet - Z * Vol
+
+End Sub
+
+
+'______________________________________________________________________
+'                   Dowside beta helper
+'¯¯¯¯¯¯¯¯¯¯¯¯¯¯¯¯¯¯¯¯¯¯¯¯¯¯¯¯¯¯¯¯¯¯¯¯¯¯¯¯¯¯¯¯¯¯¯¯¯¯¯¯¯¯¯¯¯¯¯¯¯¯¯¯¯¯¯¯¯¯
+Private Sub CalculateEmaWeights(benchRets As Variant, halfLife As Double, numRets As Long, _
+                                lb As Long, ub As Long, ByRef weights() As Double, _
+                                ByRef sumW As Double, ByRef sumW2 As Double, ByRef countDownside As Long)
+
+    Dim lambda As Double
+    lambda = Exp(-Log(2) / halfLife)
+
+    sumW = 0
+    sumW2 = 0
+    countDownside = 0
+
+    Dim i As Long, w As Double
+
+    For i = lb To ub
+        If benchRets(i) < 0 Then
+            countDownside = countDownside + 1
+            w = lambda ^ (numRets - i)
+            weights(i) = w
+            sumW = sumW + w
+            sumW2 = sumW2 + (w * w)
+        Else
+            weights(i) = 0
+        End If
+    Next i
+End Sub
+
+Private Function CalculateWeightedMean(rets As Variant, weights() As Double, lb As Long, ub As Long, sumW As Double) As Double
+    Dim i As Long
+    Dim sumW_Ret As Double
+    sumW_Ret = 0
+
+    For i = lb To ub
+        If weights(i) > 0 Then
+            sumW_Ret = sumW_Ret + (weights(i) * rets(i))
+        End If
+    Next i
+
+    CalculateWeightedMean = sumW_Ret / sumW
+End Function
+
+Private Function CalculateBeta(benchRets As Variant, portRets As Variant, weights() As Double, _
+                               meanBr As Double, meanPr As Double, sumW As Double, sumW2 As Double, _
+                               lb As Long, ub As Long) As Double
+
+    Dim sumWCov As Double: sumWCov = 0
+    Dim sumWVar As Double: sumWVar = 0
+    Dim i As Long
+    Dim devBr As Double, devPr As Double
+
+    For i = lb To ub
+        If weights(i) > 0 Then
+            devBr = benchRets(i) - meanBr
+            devPr = portRets(i) - meanPr
+
+            sumWCov = sumWCov + (weights(i) * devBr * devPr)
+            sumWVar = sumWVar + (weights(i) * devBr * devBr)
+        End If
+    Next i
+
+    Dim denom As Double
+    denom = sumW - (sumW2 / sumW)
+
+    ' Safeguard against division by zero
+    If denom <= 0 Or sumWVar = 0 Then
+        CalculateBeta = 1
+    Else
+        CalculateBeta = sumWCov / sumWVar
+    End If
+End Function
+
+-------------------------------------------------------------------------------
+VBA MACRO otherMetricsComputation.bas
+in file: xl/vbaProject.bin - OLE stream: 'VBA/otherMetricsComputation'
+- - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+Option Explicit
+Option Base 1
+
+Function CalculateLogBeta(ByRef benchPrices As Dictionary, assetPrices As Dictionary, firstAssetDate As Date) As Double
+    Dim i As Long, count As Long
+    Dim pAsset1 As Double, pAsset0 As Double
+    Dim pBench1 As Double, pBench0 As Double
+    Dim d1 As Date, d0 As Date
+
+    Dim retAsset As Double, retBench As Double
+    Dim sumAsset As Double, sumBench As Double
+
+    Dim arrRetA() As Double, arrRetB() As Double
+    ReDim arrRetA(1 To benchPrices.count)
+    ReDim arrRetB(1 To benchPrices.count)
+
+    count = 0
+    sumAsset = 0
+    sumBench = 0
+
+    For i = 2 To benchPrices.count - 1
+        d1 = benchPrices.keys(i)
+        d0 = benchPrices.keys(i - 1)
+
+        If d0 >= firstAssetDate Then
+            If assetPrices.Exists(d1) And assetPrices.Exists(d0) And _
+               benchPrices.Exists(d1) And benchPrices.Exists(d0) Then
+
+                pAsset1 = assetPrices(d1)
+                pAsset0 = assetPrices(d0)
+                pBench1 = benchPrices(d1)
+                pBench0 = benchPrices(d0)
+
+                If pAsset0 > 0 And pBench0 > 0 And pAsset1 > 0 And pBench1 > 0 Then
+                    count = count + 1
+
+                    retAsset = Log(pAsset1 / pAsset0)
+                    retBench = Log(pBench1 / pBench0)
+
+                    arrRetA(count) = retAsset
+                    arrRetB(count) = retBench
+
+                    sumAsset = sumAsset + retAsset
+                    sumBench = sumBench + retBench
+                End If
+            End If
+        End If
+    Next i
+
+    If count >= 2 Then
+        Dim meanA As Double, meanB As Double
+        Dim covSum As Double, varSum As Double
+
+        meanA = sumAsset / count
+        meanB = sumBench / count
+        covSum = 0
+        varSum = 0
+
+        For i = 1 To count
+            covSum = covSum + ((arrRetA(i) - meanA) * (arrRetB(i) - meanB))
+            varSum = varSum + ((arrRetB(i) - meanB) ^ 2)
+        Next i
+
+        If varSum > 0 Then
+            CalculateLogBeta = covSum / varSum
+        Else
+            CalculateLogBeta = 1
+        End If
+    Else
+        CalculateLogBeta = 1
+    End If
+End Function
+
+Function GetCorrelationMatrix(assets As Dictionary) As Double()
+    Dim n As Integer
+    Dim i As Integer, j As Integer, k As Long
+    Dim numObs As Long, idxJ As Long
+    Dim corrMatrix() As Double
+    Dim retI As Variant, retJ As Variant
+
+    Dim meanI As Double, meanJ As Double
+    Dim sumProd As Double, sumSqI As Double, sumSqJ As Double
+    Dim devI As Double, devJ As Double
+
+    n = assets.count
+
+    ReDim corrMatrix(1 To n, 1 To n)
+
+    For i = 1 To n
+        For j = i To n
+
+            If i = j Then
+                corrMatrix(i, j) = 1#
+            Else
+                retI = assets(assets.keys(i - 1)).getCol("logReturn")
+                retJ = assets(assets.keys(j - 1)).getCol("logReturn")
+
+                If (UBound(retI) - LBound(retI)) <> (UBound(retJ) - LBound(retJ)) Then
+                    Err.Raise vbObjectError + 2, "GetCorrelationMatrix", "Return arrays for assets " & i & " and " & j & " are not the same length."
+                End If
+
+                numObs = UBound(retI) - LBound(retI) + 1
+
+                ' 1. Calculate the Means
+                meanI = 0: meanJ = 0
+                For k = LBound(retI) To UBound(retI)
+                    idxJ = LBound(retJ) + (k - LBound(retI))
+                    meanI = meanI + retI(k)
+                    meanJ = meanJ + retJ(idxJ)
+                Next k
+                meanI = meanI / numObs
+                meanJ = meanJ / numObs
+
+                ' 2. Calculate sum of products and sum of squares
+                sumProd = 0: sumSqI = 0: sumSqJ = 0
+                For k = LBound(retI) To UBound(retI)
+                    idxJ = LBound(retJ) + (k - LBound(retI))
+
+                    devI = retI(k) - meanI
+                    devJ = retJ(idxJ) - meanJ
+
+                    sumProd = sumProd + (devI * devJ)
+                    sumSqI = sumSqI + (devI ^ 2)
+                    sumSqJ = sumSqJ + (devJ ^ 2)
+                Next k
+
+                ' 3. Compute Correlation and mirror it
+                If sumSqI = 0 Or sumSqJ = 0 Then
+                    corrMatrix(i, j) = 0
+                Else
+                    corrMatrix(i, j) = sumProd / Sqr(sumSqI * sumSqJ)
+                End If
+
+                corrMatrix(j, i) = corrMatrix(i, j)
+            End If
+        Next j
+    Next i
+
+    GetCorrelationMatrix = corrMatrix
+End Function
+
+
+Function GetCovarianceMatrix(assets As Dictionary, corrMatrix() As Double) As Double()
+    Dim n As Integer
+    Dim i As Integer, j As Integer
+    Dim covMatrix() As Double
+
+    n = assets.count
+
+    If UBound(corrMatrix, 1) <> n Or UBound(corrMatrix, 2) <> n Then
+        Err.Raise vbObjectError + 1, "GetCovarianceMatrix", "Correlation matrix dimensions must match the number of assets."
+    End If
+
+    ReDim covMatrix(1 To n, 1 To n)
+
+    For i = 1 To n
+        For j = 1 To n
+            If i = j Then
+                covMatrix(i, j) = (assets(assets.keys(i - 1)).metrics.Vol ^ 2)
+            Else
+                covMatrix(i, j) = assets(assets.keys(i - 1)).metrics.Vol * assets(assets.keys(j - 1)).metrics.Vol * corrMatrix(i, j)
+            End If
+        Next j
+    Next i
+
+    GetCovarianceMatrix = covMatrix
+End Function
+-------------------------------------------------------------------------------
+VBA MACRO Sheet3.cls
+in file: xl/vbaProject.bin - OLE stream: 'VBA/Sheet3'
+- - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+(empty macro)
+-------------------------------------------------------------------------------
+VBA MACRO convictionsUtils.bas
+in file: xl/vbaProject.bin - OLE stream: 'VBA/convictionsUtils'
+- - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+Sub UpdateConvictions()
+
+    Dim config As ConfigurationOptimizer
+    Set config = OptimizerData.GetConfiguration
+
+    Dim convictions As Dictionary
+    Set convictions = getConvictions
+
+    Dim ws As Worksheet
+    Set ws = ThisWorkbook.Sheets(config.dashSheet)
+
+    Dim i As Integer, lastRow As Integer, startRow As Integer, colStart As Integer
+    startRow = ws.Range("InputTableStart").Row + 1
+    lastRow = ws.Range("InputTableStart").End(xlDown).Row
+    colStart = ws.Range("InputTableStart").Column
+
+    For i = ws.Range("InputTableStart").Row + 1 To lastRow
+        If ws.Cells(i, 2).Value <> "" Then
+            ws.Cells(i, colStart + 2).Value = convictions(CStr(ws.Cells(i, 2).Value))("conviction")
+            ws.Cells(i, colStart + 3).Value = convictions(CStr(ws.Cells(i, 2).Value))("TP")
+            ws.Cells(i, colStart + 4).Value = convictions(CStr(ws.Cells(i, 2).Value))("TP proba")
+            ws.Cells(i, colStart + 7).Value = Date + 365
+            ws.Cells(i, colStart + 8).Value = 1 / (4 * (lastRow - startRow + 1))
+            ws.Cells(i, colStart + 9).Value = 2 / (lastRow - startRow + 1)
+        Else
+            Exit For
+        End If
+    Next i
+
+End Sub
+
+Public Function getConvictions() As Dictionary
+
+    Dim config As ConfigurationOptimizer
+    Set config = OptimizerData.GetConfiguration
+
+    Dim convictions As Dictionary, singleConviction As Dictionary
+    Set convictions = New Dictionary
+
+    Dim ws As Worksheet
+    Set ws = ThisWorkbook.Sheets(config.convictionsSheet)
+
+    Dim i As Integer, lastRow As Integer
+    lastRow = ws.Cells(ws.Rows.count, 1).End(xlUp).Row
+    i = 2
+
+    For i = 2 To lastRow
+        Set singleConviction = New Dictionary
+        singleConviction.Add "conviction", ws.Cells(i, 4).Value
+        singleConviction.Add "TP", ws.Cells(i, 5).Value
+        singleConviction.Add "TP proba", ws.Cells(i, 6).Value
+        singleConviction.Add "SP", ws.Cells(i, 7).Value
+        singleConviction.Add "SP proba", ws.Cells(i, 8).Value
+        convictions.Add ws.Cells(i, 2).Value, singleConviction
+    Next i
+
+    Set getConvictions = convictions
+
+End Function
+
+-------------------------------------------------------------------------------
+VBA MACRO Sheet7.cls
+in file: xl/vbaProject.bin - OLE stream: 'VBA/Sheet7'
+- - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+(empty macro)
+-------------------------------------------------------------------------------
+VBA MACRO DashboardReport.bas
+in file: xl/vbaProject.bin - OLE stream: 'VBA/DashboardReport'
+- - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+Option Explicit
+Option Base 1
+
+Public Sub GenerateDashboard()
+
+    Dim config As ConfigurationOptimizer
+    Set config = OptimizerData.GetConfiguration
+
+    Dim ws As Worksheet
+    Set ws = ThisWorkbook.Sheets(config.dashSheet)
+
+    Dim portfolios As Dictionary, bench As portfolioCls
+    Set portfolios = OptimizerData.GetPortfolios
+    Set bench = OptimizerData.GetBenchmark
+
+    Dim benchAndPtfs As Dictionary
+    Set benchAndPtfs = New Dictionary
+
+    benchAndPtfs.Add bench.name, bench
+
+    Dim p As Variant
+    For Each p In portfolios
+        benchAndPtfs.Add p, portfolios(p)
+    Next p
+
+    Dim positions As Dictionary
+    Set positions = OptimizerData.GetPositions
+
+    Dim rowIdx As Long
+    Dim key As Variant
+    Dim c As Variant
+
+    ' --- 2. Build Positions Table ---
+    Dim startRow As Long, startCol As Long
+    startRow = ws.Range("startPositionsReport").Row
+    startCol = ws.Range("startPositionsReport").Column
+
+    ws.Cells(startRow + 1, startCol).Value = "ASSET POSITIONS"
+    ws.Cells(startRow + 1, startCol).Font.Bold = True
+    ws.Cells(startRow + 1, startCol).Font.Size = 14
+
+    ' Super Headers (Center Across Selection)
+    ws.Range(ws.Cells(startRow + 1, startCol + 1), ws.Cells(startRow + 1, startCol + 20)).Value = "" ' Identifiers
+
+    ws.Range(ws.Cells(startRow + 1, startCol + 1), ws.Cells(startRow + 1, startCol + 2)).Value = ""
+    ws.Cells(startRow + 1, startCol + 1).Value = "METRICS"
+    ws.Range(ws.Cells(startRow + 1, startCol + 1), ws.Cells(startRow + 1, startCol + 2)).HorizontalAlignment = xlCenterAcrossSelection
+    ws.Range(ws.Cells(startRow + 1, startCol + 1), ws.Cells(startRow + 1, startCol + 2)).Font.Bold = True
+    ws.Range(ws.Cells(startRow + 1, startCol + 1), ws.Cells(startRow + 1, startCol + 2)).Interior.Color = RGB(220, 230, 241)
+
+    ws.Range(ws.Cells(startRow + 1, startCol + 3), ws.Cells(startRow + 1, startCol + 10)).Value = ""
+    ws.Cells(startRow + 1, startCol + 3).Value = "USER CONSTRAINTS & EXPECTATIONS"
+    ws.Range(ws.Cells(startRow + 1, startCol + 3), ws.Cells(startRow + 1, startCol + 10)).HorizontalAlignment = xlCenterAcrossSelection
+    ws.Range(ws.Cells(startRow + 1, startCol + 3), ws.Cells(startRow + 1, startCol + 10)).Font.Bold = True
+    ws.Range(ws.Cells(startRow + 1, startCol + 3), ws.Cells(startRow + 1, startCol + 10)).Interior.Color = RGB(235, 241, 222) ' Light Green
+
+    ' Main Headers
+    Dim headers As Variant
+    headers = Array("Asset Name", "Current Price", "Vol (Ann)", _
+                    "Conviction (/5)", "Target Price", "TP Proba", "Stop Price", "SP Proba", "Min Weight", "Max Weight", "Expected Return" _
+                    )
+
+    With ws.Range(ws.Cells(startRow + 2, startCol), ws.Cells(startRow + 2, UBound(headers) + startCol - 1))
+        .Value = headers
+        .Font.Bold = True
+        .WrapText = True
+        .Font.Color = RGB(255, 255, 255)
+        .Interior.Color = RGB(31, 73, 125)
+    End With
+
+    Dim outData() As Variant
+    ReDim outData(1 To positions.count, 1 To UBound(headers) + 1)
+
+    rowIdx = 1
+    For Each key In positions.keys
+
+        Set p = positions(key)
+
+        outData(rowIdx, 1) = p.assetName
+        outData(rowIdx, 2) = p.getCol("price")(UBound(p.getCol("price")))
+
+        'outData(rowIdx, 3) = p.metrics.Ret
+        outData(rowIdx, 3) = p.metrics.Vol
+        'outData(rowIdx, 5) = p.metrics.Sharpe
+
+        'outData(rowIdx, 7) = p.metrics.MDD
+        'outData(rowIdx, 8) = p.metrics.Len_
+        'outData(rowIdx, 9) = p.metrics.VaR
+        'outData(rowIdx, 10) = p.metrics.C_VaR
+        'outData(rowIdx, 11) = p.metrics.SemiDev
+        'outData(rowIdx, 12) = p.metrics.DownsideBeta
+
+        outData(rowIdx, 4) = p.conviction
+        outData(rowIdx, 5) = p.TP
+        outData(rowIdx, 6) = p.TPProba
+        outData(rowIdx, 7) = p.SP
+        outData(rowIdx, 8) = p.SPProba
+
+        outData(rowIdx, 9) = p.minWeight
+        outData(rowIdx, 10) = p.maxWeight
+
+        outData(rowIdx, 11) = p.expectedReturn
+
+        rowIdx = rowIdx + 1
+
+    Next key
+
+    ws.Range(ws.Cells(startRow + 3, startCol), ws.Cells(startRow + 3 + positions.count - 1, startCol + UBound(headers))).Value = outData
+
+    ' Format Percentages
+    Dim pctCols As Variant
+    pctCols = Array(2, 5, 7, 8, 9, 10)
+    For Each c In pctCols
+        ws.Range(ws.Cells(startRow + 3, c + startCol), ws.Cells(startRow + 3 + positions.count - 1, c + startCol)).NumberFormat = "0.0%;-0.0%;;"
+    Next c
+
+    ' Format 2 decimal places
+    Dim numCols As Variant
+    numCols = Array(1, 3, 4, 6)
+    For Each c In numCols
+        ws.Range(ws.Cells(startRow + 3, c + startCol), ws.Cells(startRow + 3 + positions.count - 1, c + startCol)).NumberFormat = "0;-0;;"
+    Next c
+
+    ' Explicitly calculate where the benchAndPtfs should go based on the positions table size
+    Dim endOfPositions As Long
+    endOfPositions = startRow + positions.count + 4
+
+    ' Clear out any old portfolio tables from previous simulations before printing the new ones!
+    ' This perfectly preserves the Parameters table (Rows 1-7) and the Positions table (Rows 10 to endOfPositions)
+    ' where the user might have manually typed in TP, Proba, and Weights!
+    ws.Rows((endOfPositions + 2) & ":" & ws.Rows.count).Clear
+
+    ' --- 3. Output benchAndPtfs Metrics Table ---
+    Dim mStartRow As Long
+    mStartRow = endOfPositions + 2
+
+    ws.Cells(mStartRow + 1, 2).Value = "SIMULATED PORTFOLIOS"
+    ws.Cells(mStartRow + 1, 2).Font.Bold = True
+    ws.Cells(mStartRow + 1, 2).Font.Size = 14
+
+    ' Super Headers
+
+    ws.Cells(mStartRow + 1, 3).Value = "LIMITS"
+    ws.Range(ws.Cells(mStartRow + 1, 3), ws.Cells(mStartRow + 1, 11)).HorizontalAlignment = xlCenterAcrossSelection
+    ws.Range(ws.Cells(mStartRow + 1, 3), ws.Cells(mStartRow + 1, 11)).Font.Bold = True
+    ws.Range(ws.Cells(mStartRow + 1, 3), ws.Cells(mStartRow + 1, 11)).Interior.Color = RGB(253, 233, 217)
+
+    Dim mHeaders As Variant
+    mHeaders = Array("Portfolio Strategy", _
+                     "Max Drawdown", "MDD Factor", "CVaR (95%)", "CVaR Factor", "Semi-Dev", "Semi-Dev Factor", _
+                     "Downside Beta", "DS Beta Factor", "Final Risk Overlay")
+
+    With ws.Range(ws.Cells(mStartRow + 2, 2), ws.Cells(mStartRow + 2, UBound(mHeaders) + 1))
+        .Value = mHeaders
+        .Font.Bold = True
+        .WrapText = True
+        .Font.Color = RGB(255, 255, 255)
+        .Interior.Color = RGB(31, 73, 125)
+    End With
+
+    Dim mData() As Variant
+    ReDim mData(1 To benchAndPtfs.count, 1 To UBound(mHeaders) + 1)
+
+    rowIdx = 1
+    For Each key In benchAndPtfs.keys
+        Dim port As portfolioCls
+        Set port = benchAndPtfs(key)
+
+        If port.name <> "CURRENT" Then
+
+            mData(rowIdx, 1) = port.name
+            'mData(rowIdx, 2) = port.metrics.Ret
+            'mData(rowIdx, 3) = port.metrics.Vol
+            'mData(rowIdx, 4) = port.metrics.Sharpe
+            mData(rowIdx, 2) = port.metrics.MDD
+            mData(rowIdx, 3) = port.HistoricalMDDFactor
+            mData(rowIdx, 4) = port.metrics.C_VaR
+            mData(rowIdx, 5) = port.CVaRFactor
+            mData(rowIdx, 6) = port.metrics.SemiDev
+            mData(rowIdx, 7) = port.SemiDevFactor
+            mData(rowIdx, 8) = port.metrics.DownsideBeta
+            mData(rowIdx, 9) = port.DSBetaFactor
+            mData(rowIdx, 10) = port.FinalRiskFactor
+
+            rowIdx = rowIdx + 1
+
+        End If
+
+    Next key
+
+    ws.Range(ws.Cells(mStartRow + 3, 2), ws.Cells(mStartRow + 2 + benchAndPtfs.count, UBound(mHeaders) + 2)).Value = mData
+
+    Dim mPctCols As Variant
+    mPctCols = Array(1, 2, 3, 4, 5, 6, 8, 9, 10, 11)
+    For Each c In mPctCols
+        ws.Range(ws.Cells(mStartRow + 3, c + startCol), ws.Cells(mStartRow + 2 + benchAndPtfs.count, c + startCol)).NumberFormat = "0.0%;-0.0%;;"
+    Next c
+
+    Dim mNumCols As Variant
+    mNumCols = Array(7)
+    For Each c In mNumCols
+        ws.Range(ws.Cells(mStartRow + 3, c + startCol), ws.Cells(mStartRow + 2 + benchAndPtfs.count, c + startCol)).NumberFormat = "0.00;-0.00;;"
+    Next c
+
+    With ws.Range(ws.Cells(mStartRow + 1 + benchAndPtfs.count, startCol), ws.Cells(mStartRow + 1 + benchAndPtfs.count, startCol + UBound(mHeaders) - 1))
+      .Borders(xlEdgeLeft).LineStyle = xlContinuous
+      .Borders(xlEdgeTop).LineStyle = xlContinuous
+      .Borders(xlEdgeBottom).LineStyle = xlContinuous
+      .Borders(xlEdgeRight).LineStyle = xlContinuous
+    End With
+
+    ' --- 4. Output benchAndPtfs Weights Table (TRANSPOSED) ---
+
+    benchAndPtfs.Remove bench.name
+
+    Dim wStartRow As Long
+    wStartRow = mStartRow + benchAndPtfs.count + 8
+
+    ws.Cells(wStartRow - 1, 2).Value = "TARGET WEIGHT ALLOCATIONS"
+    ws.Cells(wStartRow - 1, 2).Font.Bold = True
+    ws.Cells(wStartRow - 1, 2).Font.Size = 14
+
+    Dim meanPort As portfolioCls
+    If Not benchAndPtfs.Exists("MEAN") Then Exit Sub
+    Set meanPort = benchAndPtfs("MEAN")
+
+    Dim nAssets As Long
+    nAssets = positions.count ' Retaining your original loop bounds
+
+    ' Calculate total columns: 1 (Asset Name) + number of benchAndPtfs + 1 (DIFF)
+    numCols = benchAndPtfs.count + 2
+
+    ' --- Setup Headers ---
+    Dim wHeaders() As Variant
+    ReDim wHeaders(1 To numCols)
+
+    wHeaders(1) = "Asset / Strategy"
+
+    Dim colIdx As Long
+    colIdx = 2
+
+    For Each key In benchAndPtfs.keys
+        wHeaders(colIdx) = benchAndPtfs(key).name
+        colIdx = colIdx + 1
+    Next key
+
+    Dim currCol As Long, diffCol As Long
+    'currCol = colIdx
+    'wHeaders(currCol) = "CURRENT"
+
+    diffCol = colIdx
+    wHeaders(diffCol) = "DIFF (MEAN - CURRENT)"
+
+    ' Write & Format Headers (Anchored to Column 2)
+    With ws.Cells(wStartRow, 2).Resize(1, numCols)
+        .Value = wHeaders
+        .Font.Bold = True
+        .WrapText = True
+        .Font.Color = RGB(255, 255, 255)
+        .Interior.Color = RGB(31, 73, 125)
+    End With
+
+    ' --- Setup Data Array ---
+    Dim wData() As Variant
+    ReDim wData(1 To nAssets, 1 To numCols)
+
+    ' Extract Current Equity Allocations from the fund
+    Dim equityPositions As Object
+    'Set equityPositions = data.GetEquityPositionsFromFund()
+
+    ' Find which column contains the "MEAN" strategy for the DIFF calculation
+    Dim meanCol As Long
+    meanCol = 0
+    For colIdx = 2 To numCols
+        If wHeaders(colIdx) = "MEAN" Then
+            meanCol = colIdx
+            Exit For
+        End If
+    Next colIdx
+
+    ' --- Populate Data ---
+    Dim i As Long, aName As String, posKey As Variant
+    i = 1
+    For Each posKey In positions.keys
+
+        ' Write Asset Name
+        aName = positions(posKey).assetName
+        wData(i, 1) = aName
+
+        ' Write Strategy Weights
+        colIdx = 2
+        For Each key In benchAndPtfs.keys
+            Set port = benchAndPtfs(key)
+            wData(i, colIdx) = port.weights(aName)
+            colIdx = colIdx + 1
+        Next key
+
+        ' Write DIFF (MEAN - CURRENT) Weight
+        If meanCol > 0 Then
+            wData(i, diffCol) = CDbl(wData(i, meanCol)) - CDbl(wData(i, meanCol + 1))
+        Else
+            wData(i, diffCol) = 0
+        End If
+
+        i = i + 1
+    Next posKey
+
+    ' Write entire data array to sheet (starting one row below headers)
+    ws.Cells(wStartRow + 1, 2).Resize(nAssets, numCols).Value = wData
+
+    ' --- Format Weights Table ---
+    Dim wRange As Range
+    Set wRange = ws.Cells(wStartRow, 2).Resize(nAssets + 1, numCols)
+
+    ' Format numeric columns as percentages (Skipping the first column which contains Asset text)
+    ws.Cells(wStartRow + 1, 3).Resize(nAssets, numCols - 1).NumberFormat = "0.00%;-0.00%;;"
+
+    With ws.Cells(wStartRow + 1, startCol + meanCol - 1).Resize(nAssets, 1)
+      .Borders(xlEdgeLeft).LineStyle = xlContinuous
+      .Borders(xlEdgeTop).LineStyle = xlContinuous
+      .Borders(xlEdgeBottom).LineStyle = xlContinuous
+      .Borders(xlEdgeRight).LineStyle = xlContinuous
+    End With
+
+    On Error Resume Next
+    Dim meanVal As Double, stdVal As Double, upperVal As Double, lowerVal As Double
+    With Application.WorksheetFunction
+        meanVal = .Average(ws.Cells(wStartRow + 1, numCols - 1).Resize(nAssets, 1))
+        stdVal = .StDev_S(ws.Cells(wStartRow + 1, numCols - 1).Resize(nAssets, 1))
+        upperVal = meanVal + 0.5 * stdVal
+        lowerVal = meanVal - 0.5 * stdVal
+    End With
+    AddFontConditionalFormat ws.Cells(wStartRow + 1, numCols - 1).Resize(nAssets, 1), xlLess, lowerVal, RGB(94, 131, 214)
+    AddFontConditionalFormat ws.Cells(wStartRow + 1, numCols - 1).Resize(nAssets, 1), xlGreater, upperVal, RGB(237, 120, 17)
+
+    With Application.WorksheetFunction
+        meanVal = .Average(ws.Cells(wStartRow + 1, numCols + 1).Resize(nAssets, 1))
+        stdVal = .StDev_S(ws.Cells(wStartRow + 1, numCols + 1).Resize(nAssets, 1))
+        upperVal = meanVal + 0.5 * stdVal
+        lowerVal = meanVal - 0.5 * stdVal
+    End With
+    AddFontConditionalFormat ws.Cells(wStartRow + 1, numCols + 1).Resize(nAssets, 1), xlLess, lowerVal, vbRed
+    AddFontConditionalFormat ws.Cells(wStartRow + 1, numCols + 1).Resize(nAssets, 1), xlGreater, upperVal, RGB(0, 176, 80)
+    On Error GoTo 0
+
+    ws.Activate
+    ws.Cells(wStartRow, startCol).Resize(nAssets + 1, numCols).name = "targetWeights"
+    'ws.Columns.AutoFit
+
+End Sub
+
+Private Sub TestMyFormatting(rng As Range, ByVal bottomVal As Double, ByVal upperVal As Double)
+
+    rng.FormatConditions.Delete
+    Call AddFontConditionalFormat(rng, xlGreater, upperVal, vbRed)
+    Call AddFontConditionalFormat(rng, xlLess, bottomVal, RGB(0, 176, 80))
+
+End Sub
+
+Private Sub AddFontConditionalFormat(ByVal targetRange As Range, ByVal formatOperator As XlFormatConditionOperator, ByVal criteria As String, ByVal targetColor As Long)
+    Dim fc As FormatCondition
+    Set fc = targetRange.FormatConditions.Add(Type:=xlCellValue, Operator:=formatOperator, Formula1:=criteria)
+    fc.Font.Color = targetColor
+    fc.Interior.Pattern = xlNone
+    fc.StopIfTrue = False
+End Sub
+-------------------------------------------------------------------------------
+VBA MACRO Sheet4.cls
+in file: xl/vbaProject.bin - OLE stream: 'VBA/Sheet4'
+- - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+(empty macro)
+-------------------------------------------------------------------------------
+VBA MACRO Sheet5.cls
+in file: xl/vbaProject.bin - OLE stream: 'VBA/Sheet5'
+- - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+(empty macro)
+-------------------------------------------------------------------------------
+VBA MACRO Allocation.bas
+in file: xl/vbaProject.bin - OLE stream: 'VBA/Allocation'
+- - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+Option Explicit
+Option Base 1
+
+Public Sub ComputeAllocations()
+
+    Application.ScreenUpdating = False
+    Dashboard.GetDashboardInputs
+    PrepEngineSheetAndConstraints
+    OptimizeAndSimulateStrategies
+    Application.ScreenUpdating = True
+
+End Sub
+
+
+Private Sub OptimizeAndSimulateStrategies()
+
+    Application.ScreenUpdating = False
+
+    Dim config As ConfigurationOptimizer
+    Set config = OptimizerData.GetConfiguration
+
+    Dim positions As Dictionary, p As Variant
+    Set positions = OptimizerData.GetPositions
+
+    Dim portfolios As Dictionary, port As Variant
+    Set portfolios = OptimizerData.GetPortfolios
+
+    Dim bench As portfolioCls
+    Set bench = OptimizerData.GetBenchmark
+
+    Dim optimizer As OptimizerCls
+    Set optimizer = New OptimizerCls
+
+    Dim sumWeights() As Double
+    ReDim sumWeights(1 To positions.count)
+    Dim m As Integer
+    For m = 1 To positions.count
+        sumWeights(m) = 0
+    Next m
+
+    For Each port In portfolios
+        If port <> "CURRENT" Then
+            optimizer.Optimize portfolios(port), sumWeights
+            portfolios(port).Simulate
+            portfolios(port).ComputeMetrics config.rf, config.confidence, bench
+        End If
+    Next port
+
+    ' Apply Risk Overlay
+    Dim riskDict As Object
+
+    For Each port In portfolios
+        If port <> "CURRENT" Then
+            Set riskDict = ComputeFinalRiskFactor(portfolios(port), bench, config.targetRiskRatio)
+            portfolios(port).ApplyRiskOverlay riskDict
+        End If
+    Next port
+
+    DashboardReport.GenerateDashboard
+
+End Sub
+
+
+Private Function ComputeFinalRiskFactor(portMean As portfolioCls, portBench As portfolioCls, targetRatio As Double) As Dictionary
+
+    Dim DSBeta As Double, DSBetaFactor As Double
+    Dim CVaRFactor As Double, benchCVaR As Double, portCVaR As Double
+    Dim SemiDevFactor As Double, benchSemiDev As Double, portSemiDev As Double
+    Dim HistoricalMDDFactor As Double, benchMDD As Double, portMDD As Double
+    Dim FinalRiskFactor As Double
+
+    ' 1. Downside Beta
+    DSBeta = portMean.metrics.DownsideBeta
+    If DSBeta > 0 Then
+        DSBetaFactor = Application.WorksheetFunction.Min((1 / DSBeta) * targetRatio, 0.95)
+    Else
+        DSBetaFactor = 0.95
+    End If
+
+    ' 2. CVaR Factor
+    Dim targetCVaR As Double
+    targetCVaR = portBench.metrics.C_VaR * targetRatio
+    If portMean.metrics.C_VaR < 0 And targetCVaR < 0 Then
+        CVaRFactor = Application.WorksheetFunction.Min(targetCVaR / portMean.metrics.C_VaR, 0.95)
+    Else
+        CVaRFactor = 0.95
+    End If
+
+    ' 3. Semi-Dev Factor
+    benchSemiDev = portBench.metrics.SemiDev
+    portSemiDev = portMean.metrics.SemiDev
+    If portSemiDev > 0 And portSemiDev > (benchSemiDev * targetRatio) Then
+        SemiDevFactor = Application.WorksheetFunction.Min((benchSemiDev * targetRatio) / portSemiDev, 0.95)
+    Else
+        SemiDevFactor = 0.95
+    End If
+
+    ' 4. Historical MDD Factor
+    benchMDD = portBench.metrics.MDD
+    portMDD = portMean.metrics.MDD
+    If portMDD < 0 And portMDD < (benchMDD * targetRatio) Then
+        HistoricalMDDFactor = Application.WorksheetFunction.Min((benchMDD * targetRatio) / portMDD, 0.95)
+    Else
+        HistoricalMDDFactor = 0.95
+    End If
+
+    FinalRiskFactor = Application.WorksheetFunction.Average(DSBetaFactor, CVaRFactor, SemiDevFactor, HistoricalMDDFactor)
+
+    Dim resDict As Dictionary
+    Set resDict = New Dictionary
+    resDict.Add "DSBetaFactor", DSBetaFactor
+    resDict.Add "CVaRFactor", CVaRFactor
+    resDict.Add "SemiDevFactor", SemiDevFactor
+    resDict.Add "HistoricalMDDFactor", HistoricalMDDFactor
+    resDict.Add "FinalRiskFactor", FinalRiskFactor
+
+    Set ComputeFinalRiskFactor = resDict
+End Function
+
+-------------------------------------------------------------------------------
+VBA MACRO OptimizerCls.cls
+in file: xl/vbaProject.bin - OLE stream: 'VBA/OptimizerCls'
+- - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+Option Explicit
+
+
+Public Sub Optimize(port As portfolioCls, ByRef sumWeights() As Double)
+
+    Dim config As ConfigurationOptimizer
+    Set config = OptimizerData.GetConfiguration
+
+    Dim wsEng As Worksheet
+    Dim optRange As Range
+
+    Set wsEng = ThisWorkbook.Sheets(config.engineSheet)
+    Set optRange = wsEng.Range("OptWeights")
+
+    Dim stratName As String
+    stratName = UCase(port.name)
+
+    Dim cVal As Double
+    Dim nAssets As Integer
+
+    Dim p As Variant, i As Integer, m As Integer, j As Integer
+
+    nAssets = port.positions.count
+
+    ' Always start the engine sheet with equal weights for the solver (if solver is used)
+    Dim eqW As Double
+    eqW = 1# / nAssets
+    For j = 1 To nAssets
+        optRange.Cells(1, j).Value = eqW
+    Next j
+
+    Dim pos As positionCls
+
+    If stratName = "EQUAL WEIGHT" Then
+        For Each p In port.positions
+            Set pos = port.positions(p)
+            If Not port.weights.Exists(p) Then port.weights.Add p, 0
+            port.weights.Item(p) = eqW
+        Next p
+
+    ElseIf stratName = "CUSTOM" Then
+        Dim sum_ As Double
+        sum_ = 0
+        For Each p In port.positions
+            Set pos = port.positions(p)
+            If Not pos Is Nothing Then
+                sum_ = sum_ + pos.conviction
+            End If
+        Next p
+
+        For Each p In port.positions
+            Set pos = port.positions(p)
+            cVal = pos.conviction / sum_
+            If Not port.weights.Exists(p) Then port.weights.Add p, 0
+            port.weights.Item(p) = cVal
+        Next p
+
+    ElseIf stratName = "ER/VOL" Then
+        Dim currentSum As Double
+        currentSum = 0
+        Dim erVolArr() As Double
+        ReDim erVolArr(1 To nAssets)
+        i = 1
+        For Each p In port.positions
+            Set pos = port.positions(p)
+            If Not pos Is Nothing Then
+                erVolArr(i) = pos.expectedReturn / pos.metrics.Vol
+                currentSum = currentSum + erVolArr(i)
+                i = i + 1
+            End If
+        Next p
+
+        i = 1
+        For Each p In port.positions
+            If Not pos Is Nothing Then
+                If Not port.weights.Exists(p) Then port.weights.Add p, 0
+                port.weights.Item(p) = erVolArr(i) / currentSum
+                i = i + 1
+            End If
+        Next p
+
+    ElseIf stratName = "MEAN" Then
+        i = 1
+        For Each p In port.positions
+            If Not port.weights.Exists(p) Then port.weights.Add p, 0
+            port.weights.Item(p) = sumWeights(i)
+            i = i + 1
+        Next p
+        Dim totalSum As Double
+        For Each p In port.positions
+            totalSum = totalSum + port.weights(p)
+        Next p
+        For Each p In port.positions
+            port.weights.Item(p) = port.weights(p) / totalSum
+        Next p
+
+    Else
+
+        Dim minWeights() As Double, maxWeights() As Double
+        ReDim minWeights(1 To nAssets)
+        ReDim maxWeights(1 To nAssets)
+
+        i = 1
+        For Each p In port.positions
+            Set pos = port.positions(p)
+            minWeights(i) = pos.minWeight
+            maxWeights(i) = pos.maxWeight
+            i = i + 1
+        Next p
+
+        ' Solver-based Optimization: SHARPE, Variance, Kelly, ERC UNCSTRD
+        Call SolverUtils.RunSolver(port.name, minWeights, maxWeights, False)
+
+        Dim w As Variant
+        w = wsEng.Range("OptWeights").Value
+        i = 1
+        For Each p In port.positions
+            port.weights.Item(p) = CDbl(w(1, i))
+            i = i + 1
+        Next p
+    End If
+
+    If stratName <> "MEAN" Then
+        i = 1
+        For Each p In port.positions
+            sumWeights(i) = sumWeights(i) + port.weights(p)
+            i = i + 1
+        Next p
+    End If
+End Sub
+
+-------------------------------------------------------------------------------
+VBA MACRO SolverUtils.bas
+in file: xl/vbaProject.bin - OLE stream: 'VBA/SolverUtils'
+- - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+Public Sub PrepEngineSheetAndConstraints()
+
+    Dim config As ConfigurationOptimizer
+    Set config = OptimizerData.GetConfiguration
+
+    Dim wsEng As Worksheet
+    Dim i As Long, j As Long
+
+    Set wsEng = ThisWorkbook.Sheets(config.engineSheet)
+    wsEng.Cells.Clear
+
+    Dim positions As Dictionary, p As Variant
+    Set positions = OptimizerData.GetPositions
+
+    Dim nAssets As Integer
+    nAssets = positions.count
+
+    Dim expReturns() As Double
+    ReDim expReturns(1 To nAssets)
+    i = 1
+    For Each p In positions
+        expReturns(i) = positions(p).expectedReturn
+        i = i + 1
+    Next p
+
+    wsEng.Range("A1").Value = "Expected Returns"
+    wsEng.Range(wsEng.Cells(2, 1), wsEng.Cells(2, nAssets)).Value = expReturns
+    wsEng.Range(wsEng.Cells(2, 1), wsEng.Cells(2, nAssets)).name = "ExpReturns"
+
+    Dim corr() As Double, cov() As Double
+    corr = GetCorrelationMatrix(positions)
+    cov = GetCovarianceMatrix(positions, corr)
+
+    wsEng.Range("A5").Value = "Covariance Matrix"
+    wsEng.Range(wsEng.Cells(6, 1), wsEng.Cells(6 + nAssets - 1, nAssets)).Value = cov
+    wsEng.Range(wsEng.Cells(6, 1), wsEng.Cells(6 + nAssets - 1, nAssets)).name = "CovMatrix"
+
+    Dim solverRow As Long
+    solverRow = 6 + nAssets + 5
+    SetupOptimizationFormulas solverRow
+
+End Sub
+
+Private Sub SetupOptimizationFormulas(startRow As Long)
+
+    Dim config As ConfigurationOptimizer
+    Set config = OptimizerData.GetConfiguration
+
+    Dim wsEng As Worksheet
+    Set wsEng = ThisWorkbook.Sheets(config.engineSheet)
+
+    wsEng.Cells(startRow - 1, 1).Value = "Weights (Solver)"
+
+    Dim positions As Dictionary, p As Variant
+    Set positions = OptimizerData.GetPositions
+
+    Dim i As Long, nTotal As Long
+    nTotal = positions.count
+
+    For i = 1 To nTotal
+        wsEng.Cells(startRow, i).Value = 1 / nTotal
+    Next i
+
+    wsEng.Range(wsEng.Cells(startRow, 1), wsEng.Cells(startRow, nTotal)).name = "OptWeights"
+
+    Dim rf As Double
+    rf = config.rf
+
+    Dim fRow As Long
+    fRow = startRow + 2
+
+    ' Standard Portfolio Calcs
+    wsEng.Cells(fRow, 1).Value = "Port Return"
+    wsEng.Cells(fRow, 2).Formula = "=SUMPRODUCT(OptWeights, ExpReturns)"
+    wsEng.Cells(fRow, 2).name = "PortRet"
+
+    wsEng.Cells(fRow + 1, 1).Value = "Port Variance"
+    wsEng.Cells(fRow + 1, 2).FormulaArray = "=MMULT(OptWeights, MMULT(CovMatrix, TRANSPOSE(OptWeights)))"
+    wsEng.Cells(fRow + 1, 2).name = "PortVar"
+
+    wsEng.Cells(fRow + 2, 1).Value = "Port Vol"
+    wsEng.Cells(fRow + 2, 2).Formula = "=SQRT(PortVar)"
+    wsEng.Cells(fRow + 2, 2).name = "PortVol"
+
+    wsEng.Cells(fRow + 3, 1).Value = "Sharpe"
+    wsEng.Cells(fRow + 3, 2).Formula = "=(PortRet - " & rf & ")/PortVol"
+    wsEng.Cells(fRow + 3, 2).name = "PortSharpe"
+
+    wsEng.Cells(fRow + 4, 1).Value = "Kelly"
+    wsEng.Cells(fRow + 4, 2).Formula = "=PortRet - (PortVar/2)"
+    wsEng.Cells(fRow + 4, 2).name = "PortKelly"
+
+    wsEng.Cells(fRow + 5, 1).Value = "Sum Weights"
+    wsEng.Cells(fRow + 5, 2).Formula = "=SUM(OptWeights)"
+    wsEng.Cells(fRow + 5, 2).name = "SumWeights"
+
+    wsEng.Cells(fRow + 6, 1).Value = "Portfolio HHI"
+    wsEng.Cells(fRow + 6, 2).Formula = "=SUMPRODUCT(OptWeights, OptWeights)"
+    wsEng.Cells(fRow + 6, 2).name = "PortHHI"
+
+    wsEng.Cells(fRow + 7, 1).Value = "Max HHI Limit"
+    wsEng.Cells(fRow + 7, 2).Value = 1 / config.maxHHI
+    wsEng.Cells(fRow + 7, 2).name = "MaxHHI"
+
+
+    Dim logRow As Long
+    logRow = fRow + 9
+    wsEng.Cells(logRow, 1).Value = "Log Weights"
+    Dim wRange As Range
+    Set wRange = wsEng.Range("OptWeights")
+    For i = 1 To nTotal
+        wsEng.Cells(logRow, 1 + i).Formula = "=LN(MAX(" & wRange.Cells(1, i).Address & ", 0.00001))"
+    Next i
+    wsEng.Cells(logRow + 1, 1).Value = "Sum Logs"
+    wsEng.Cells(logRow + 1, 2).Formula = "=SUM(" & wsEng.Range(wsEng.Cells(logRow, 2), wsEng.Cells(logRow, 1 + nTotal)).Address & ")"
+    wsEng.Cells(logRow + 1, 2).name = "SumLogWeights"
+
+    Dim rcRow As Long
+    rcRow = logRow + 3
+    wsEng.Cells(rcRow, 1).Value = "Risk Contribs Check"
+    wsEng.Range(wsEng.Cells(rcRow, 2), wsEng.Cells(rcRow, 1 + nTotal)).FormulaArray = _
+        "=OptWeights * TRANSPOSE(MMULT(CovMatrix, TRANSPOSE(OptWeights)))"
+
+End Sub
+
+Sub RunSolver(Mode As String, minWeights() As Double, maxWeights() As Double, Optional ShowMsg As Boolean = True)
+
+    Dim config As ConfigurationOptimizer
+    Set config = OptimizerData.GetConfiguration
+
+    Dim wsEng As Worksheet
+    Set wsEng = ThisWorkbook.Sheets(config.engineSheet)
+    wsEng.Activate
+
+    Dim nAssets As Integer
+    nAssets = UBound(maxWeights)
+
+    SolverReset
+    SolverOptions Precision:=0.00000001, Convergence:=0.00000001, Derivatives:=2, IntTolerance:=0, AssumeNonNeg:=True, StepThru:=False
+
+    Dim optRange As Range
+    Set optRange = wsEng.Range("OptWeights")
+    Dim i As Integer
+
+    Dim eqW As Double
+    eqW = 1 / nAssets
+    For i = 1 To nAssets
+        wsEng.Range("OptWeights").Cells(1, i).Value = eqW
+    Next i
+
+    If Mode = "ERC UNCSTRD" Then
+        SolverOk SetCell:="SumLogWeights", MaxMinVal:=1, ValueOf:=0, ByChange:="OptWeights", Engine:=1
+        SolverAdd CellRef:="PortVar", Relation:=1, FormulaText:="1"
+        SolverAdd CellRef:="OptWeights", Relation:=3, FormulaText:="0.001"
+
+    Else
+
+        SolverAdd CellRef:="SumWeights", Relation:=2, FormulaText:="1"
+        For i = 1 To nAssets
+            SolverAdd CellRef:=optRange.Cells(1, i).Address, Relation:=1, FormulaText:=CStr(maxWeights(i))
+            SolverAdd CellRef:=optRange.Cells(1, i).Address, Relation:=3, FormulaText:=CStr(minWeights(i))
+        Next i
+        Select Case Mode
+            Case "SHARPE":
+                SolverOk SetCell:="PortSharpe", MaxMinVal:=1, ValueOf:=0, ByChange:="OptWeights", Engine:=1
+                SolverAdd CellRef:="PortHHI", Relation:=1, FormulaText:="MaxHHI"
+            Case "MIN VAR":
+                SolverOk SetCell:="PortVar", MaxMinVal:=2, ValueOf:=0, ByChange:="OptWeights", Engine:=1
+            Case "KELLY":
+                SolverOk SetCell:="PortKelly", MaxMinVal:=1, ValueOf:=0, ByChange:="OptWeights", Engine:=1
+        End Select
+    End If
+
+    ' Exécution
+    On Error Resume Next
+    Dim res As Integer
+    res = SolverSolve(True)
+    On Error GoTo 0
+
+    ' --- NORMALISATION FINALE POUR ERC UNCSTRD ---
+    If Mode = "ERC UNCSTRD" And res <= 2 Then
+        Dim currentSum As Double
+        currentSum = Application.WorksheetFunction.sum(optRange)
+
+        If currentSum <> 0 Then
+            Dim finalWeights() As Variant
+            ReDim finalWeights(1 To nAssets)
+            For i = 1 To nAssets
+                finalWeights(i) = optRange.Cells(1, i).Value / currentSum
+            Next i
+            optRange.Value = finalWeights
+        End If
+    End If
+
+    ' Gestion d'erreur
+    If res > 2 Then
+        For i = 1 To nAssets
+            wsEng.Range("OptWeights").Cells(1, i).Value = 1 / nAssets
+        Next i
+        MsgBox Mode & " - Échec de convergence. Retour aux poids égaux.", vbExclamation
+    ElseIf ShowMsg Then
+        MsgBox "Optimisation terminée (" & Mode & ")", vbInformation
+    End If
+
+End Sub
+-------------------------------------------------------------------------------
+VBA MACRO HistoricalData.bas
+in file: xl/vbaProject.bin - OLE stream: 'VBA/HistoricalData'
+- - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+Public Sub SaveMultiplePortfoliosHistory()
+
+    Dim config As ConfigurationOptimizer
+    Set config = OptimizerData.GetConfiguration
+
+    Dim portfolios As Dictionary
+    Set portfolios = OptimizerData.GetPortfolios
+
+    Dim targetSheetName As String
+    targetSheetName = config.historicalSheet
+
+    Dim ws As Worksheet
+    Dim nextRow As Long
+    Dim totalPositions As Long, r As Long
+    Dim portKey As Variant, posKey As Variant
+    Dim currentPort As portfolioCls
+    Dim pos As positionCls
+    Dim timestamp As Date
+    Dim outputData() As Variant
+
+    ' 1. Calculate the total size of the array needed by looping through dictionary keys
+    totalPositions = 0
+    For Each portKey In portfolios.keys
+        Set currentPort = portfolios(portKey)
+        totalPositions = totalPositions + currentPort.positions.count
+    Next portKey
+
+    ' Safeguard: If there are no positions across any portfolios, exit
+    If totalPositions = 0 Then Exit Sub
+
+    Set ws = ThisWorkbook.Sheets(targetSheetName)
+    timestamp = Now
+
+    ' Size the array: [Total Positions across ALL portfolios, 36 Columns]
+    ReDim outputData(1 To totalPositions, 1 To 36)
+
+    ' 2. Populate the Array in Memory
+    r = 1
+    For Each portKey In portfolios.keys
+
+        'If portKey = "MEAN" Then
+
+            Set currentPort = portfolios(portKey)
+
+            For Each posKey In currentPort.positions.keys
+                Set pos = currentPort.positions(posKey)
+
+                ' --- Portfolio Level Data ---
+                outputData(r, 1) = timestamp
+                outputData(r, 2) = currentPort.name
+                outputData(r, 3) = currentPort.DSBetaFactor
+                outputData(r, 4) = currentPort.CVaRFactor
+                outputData(r, 5) = currentPort.SemiDevFactor
+                outputData(r, 6) = currentPort.HistoricalMDDFactor
+                outputData(r, 7) = currentPort.FinalRiskFactor
+
+                ' --- Portfolio Metrics ---
+                outputData(r, 8) = currentPort.metrics.AnnLogRet
+                outputData(r, 9) = currentPort.metrics.Vol
+                outputData(r, 10) = currentPort.metrics.Sharpe
+                outputData(r, 11) = currentPort.metrics.MDD
+                outputData(r, 12) = currentPort.metrics.MDDLen
+                outputData(r, 13) = currentPort.metrics.VaR
+                outputData(r, 14) = currentPort.metrics.C_VaR
+                outputData(r, 15) = currentPort.metrics.SemiDev
+                outputData(r, 16) = currentPort.metrics.DownsideBeta
+
+                ' --- Position Level Data ---
+                outputData(r, 17) = pos.assetName
+
+                If currentPort.weights.Exists(pos.assetName) Then
+                    outputData(r, 18) = currentPort.weights(pos.assetName)
+                Else
+                    outputData(r, 18) = 0
+                End If
+
+                outputData(r, 19) = pos.conviction
+                outputData(r, 20) = pos.TP
+                outputData(r, 21) = pos.TPProba
+                outputData(r, 22) = pos.SP
+                outputData(r, 23) = pos.SPProba
+                outputData(r, 24) = pos.expectedReturn
+                outputData(r, 25) = pos.targetDate
+                outputData(r, 26) = pos.minWeight
+                outputData(r, 27) = pos.maxWeight
+
+                ' --- Position Metrics ---
+                outputData(r, 28) = pos.metrics.AnnLogRet
+                outputData(r, 29) = pos.metrics.Vol
+                outputData(r, 30) = pos.metrics.Sharpe
+                outputData(r, 31) = pos.metrics.MDD
+                outputData(r, 32) = pos.metrics.MDDLen
+                outputData(r, 33) = pos.metrics.VaR
+                outputData(r, 34) = pos.metrics.C_VaR
+                outputData(r, 35) = pos.metrics.SemiDev
+                outputData(r, 36) = pos.metrics.DownsideBeta
+
+                r = r + 1 ' Move to next row in the array
+            Next posKey
+        'End If
+    Next portKey
+
+    If ws.Cells(1, 1).Value = "" Then
+        Call SetupHistoryHeaders(ws)
+    End If
+
+    If ws.Cells(2, 1).Value <> "" Then
+        ws.Rows("2:" & totalPositions + 1).Insert Shift:=xlDown
+    End If
+
+    ' Dump the entire memory array into the newly cleared space at Row 2
+    ws.Cells(2, 1).Resize(totalPositions, 36).Value = outputData
+
+End Sub
+
+Private Sub SetupHistoryHeaders(ByVal ws As Worksheet)
+    Dim headers As Variant
+
+    headers = Array( _
+        "Timestamp", "Port Name", "Port DSBetaFactor", "Port CVaRFactor", _
+        "Port SemiDevFactor", "Port HistMDDFactor", "Port FinalRiskFactor", _
+        "Port AnnLogRet", "Port Vol", "Port Sharpe", "Port MDD", "Port MDDLen", _
+        "Port VaR", "Port C_VaR", "Port SemiDev", "Port DownsideBeta", _
+        "Asset Name", "Asset Weight", "Conviction", "TP", "TP Proba", "SP", _
+        "SP Proba", "Expected Return", "Target Date", "Min Weight", "Max Weight", _
+        "Asset AnnLogRet", "Asset Vol", "Asset Sharpe", "Asset MDD", "Asset MDDLen", _
+        "Asset VaR", "Asset C_VaR", "Asset SemiDev", "Asset DownsideBeta" _
+    )
+
+    ' Write headers to the first row (1 row, 36 columns)
+    ws.Cells(1, 1).Resize(1, UBound(headers) + 1).Value = headers
+
+    ' Make headers bold and freeze the top row for easier reading
+    With ws
+        .Cells(1, 1).Resize(1, UBound(headers) + 1).Font.Bold = True
+        .Activate
+        ActiveWindow.SplitRow = 1
+        ActiveWindow.FreezePanes = True
+    End With
+End Sub
+
+-------------------------------------------------------------------------------
+VBA MACRO Sheet6.cls
+in file: xl/vbaProject.bin - OLE stream: 'VBA/Sheet6'
+- - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+(empty macro)
++----------+--------------------+---------------------------------------------+
+|Type      |Keyword             |Description                                  |
++----------+--------------------+---------------------------------------------+
+|Suspicious|Write               |May write to a file (if combined with Open)  |
+|Suspicious|Output              |May write to a file (if combined with Open)  |
+|Suspicious|Call                |May call a DLL using Excel 4 Macros (XLM/XLF)|
+|Suspicious|Hex Strings         |Hex-encoded strings were detected, may be    |
+|          |                    |used to obfuscate strings (option --decode to|
+|          |                    |see all)                                     |
+|Suspicious|Base64 Strings      |Base64-encoded strings were detected, may be |
+|          |                    |used to obfuscate strings (option --decode to|
+|          |                    |see all)                                     |
+|Base64    |0@                  |MEAN                                         |
+|String    |                    |                                             |
+|Suspicious|VBA Stomping        |VBA Stomping was detected: the VBA source    |
+|          |                    |code and P-code are different, this may have |
+|          |                    |been used to hide malicious code             |
++----------+--------------------+---------------------------------------------+
+VBA Stomping detection is experimental: please report any false positive/negative at https://github.com/decalage2/oletools/issues
